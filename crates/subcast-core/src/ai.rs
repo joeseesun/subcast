@@ -7,6 +7,8 @@ use crate::settings::{self, ResolvedProvider};
 use crate::subexport::{clock_of, has_cjk};
 use crate::{db, llm, ops};
 use anyhow::{anyhow, Result};
+use futures_util::stream::FuturesUnordered;
+use futures_util::StreamExt;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -168,6 +170,44 @@ pub fn batch_shape(provider: Option<&ResolvedProvider>) -> BatchShape {
         return BatchShape { lines: 30, chars: 3000, before: 4, after: 2 };
     }
     BatchShape { lines: 24, chars: 2600, before: 3, after: 2 }
+}
+
+/// Batches translated at once. Local models default to one so they are not saturated; hosted APIs get a few.
+const MAX_TRANSLATE_CONCURRENCY: usize = 8;
+
+fn default_translate_concurrency(provider: Option<&ResolvedProvider>) -> usize {
+    let Some(p) = provider else { return 2 };
+    if p.group == "local" {
+        return 1;
+    }
+    if p.provider.protocol == "cli" {
+        return 2;
+    }
+    let id_base = format!("{}{}", p.provider.id, p.provider.base_url).to_lowercase();
+    if id_base.contains("deepseek") {
+        return 4;
+    }
+    if p.provider.protocol == "anthropic" {
+        return 2;
+    }
+    3
+}
+
+/// 0 or absent means automatic; a configured value is honoured but capped so one setting cannot flood a provider.
+fn resolved_translate_concurrency(requested: Option<usize>, provider: Option<&ResolvedProvider>) -> usize {
+    match requested {
+        Some(n) if n >= 1 => n.min(MAX_TRANSLATE_CONCURRENCY),
+        _ => default_translate_concurrency(provider),
+    }
+}
+
+/// `translateConcurrency` in settings, or SUBSCAST_TRANSLATE_CONCURRENCY (same meaning: 1–8, 0 = automatic).
+fn translate_concurrency(cfg: &Value, provider: Option<&ResolvedProvider>) -> usize {
+    let requested = std::env::var("SUBCAST_TRANSLATE_CONCURRENCY")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .or_else(|| cfg["translateConcurrency"].as_u64().and_then(|n| usize::try_from(n).ok()));
+    resolved_translate_concurrency(requested, provider)
 }
 
 pub fn batches(segments: &[Segment], done: &[Option<String>], shape: BatchShape) -> Vec<Batch> {
@@ -350,6 +390,74 @@ pub async fn translate_batch(
         }
     }
     Ok(out)
+}
+
+/// Translates `queue` with at most `limit` requests in flight. Results are merged by segment id, so the order
+/// requests finish in does not matter. Missing ids are retried on their own (three tries); a failed batch is split
+/// in half, and one too small to split aborts after saving what is already translated.
+async fn pump_batches<F, Fut>(
+    mut queue: Vec<Batch>,
+    limit: usize,
+    translate: F,
+    items: &mut [Option<String>],
+    mut save: impl FnMut(&[Option<String>]) -> Result<()>,
+    sink: &dyn ProgressSink,
+    total_batches: usize,
+) -> Result<usize>
+where
+    F: Fn(Batch) -> Fut,
+    Fut: std::future::Future<Output = Result<HashMap<usize, String>>>,
+{
+    let mut inflight = FuturesUnordered::new();
+    let mut done_batches = 0usize;
+    let mut failed = 0usize;
+    let mut retries: HashMap<usize, usize> = HashMap::new();
+    loop {
+        while inflight.len() < limit && !queue.is_empty() {
+            let b = queue.remove(0);
+            let one = &translate;
+            inflight.push(async move {
+                let out = one(b.clone()).await;
+                (b, out)
+            });
+        }
+        let Some((b, out)) = inflight.next().await else { break };
+        match out {
+            Ok(got) => {
+                for (id, txt) in &got {
+                    items[*id] = Some(txt.clone());
+                }
+                let missing: Vec<usize> = b.ids.iter().copied().filter(|id| !got.contains_key(id)).collect();
+                for id in missing {
+                    let count = retries.entry(id).or_insert(0);
+                    *count += 1;
+                    if *count >= 3 {
+                        failed += 1;
+                    } else {
+                        queue.push(Batch { ids: vec![id] });
+                    }
+                }
+            }
+            Err(err) => {
+                if b.ids.len() >= 4 {
+                    let mid = b.ids.len() / 2;
+                    queue.insert(0, Batch { ids: b.ids[mid..].to_vec() });
+                    queue.insert(0, Batch { ids: b.ids[..mid].to_vec() });
+                } else {
+                    save(items)?;
+                    return Err(err);
+                }
+            }
+        }
+        done_batches += 1;
+        save(items)?;
+        sink.emit(ProgressEvent::Info {
+            stage: "translate".into(),
+            message: format!("{done_batches}/{total_batches}"),
+            progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
+        });
+    }
+    Ok(failed)
 }
 
 static HTML_TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]+>").unwrap());
@@ -540,56 +648,48 @@ pub async fn translate_episode(
         .map(|q| q == "best")
         .unwrap_or_else(|| cfg["translateQuality"].as_str() == Some("best"));
     let total_batches = queue.len();
-    let mut done_batches = 0usize;
-    let mut failed = 0usize;
-    let mut retries: HashMap<usize, usize> = HashMap::new();
-
-    while !queue.is_empty() {
-        let b = queue.remove(0);
-        if engine == "google" {
+    let failed = if engine == "google" {
+        // The free endpoint rate-limits per client, so its chunks stay one at a time.
+        let mut done_batches = 0usize;
+        while !queue.is_empty() {
+            let b = queue.remove(0);
             let texts: Vec<String> = b.ids.iter().map(|&i| t.segments[i].text.clone()).collect();
             let done = ops::translate_texts(ctx, &texts, Some(target)).await?;
             for (j, &id) in b.ids.iter().enumerate() {
                 items[id] = done.get(j).cloned();
             }
-        } else {
-            let r = resolved.as_ref().unwrap();
-            match translate_batch(ctx, r, &t.segments, &b, &ep.title, ep.show_title.as_deref().unwrap_or(""), ep_ctx.as_ref(), target, polish, sink).await {
-                Ok(got) => {
-                    for (id, txt) in &got {
-                        items[*id] = Some(txt.clone());
-                    }
-                    let missing: Vec<usize> = b.ids.iter().copied().filter(|id| !got.contains_key(id)).collect();
-                    for id in missing {
-                        let count = retries.entry(id).or_insert(0);
-                        *count += 1;
-                        if *count >= 3 {
-                            failed += 1;
-                        } else {
-                            queue.push(Batch { ids: vec![id] });
-                        }
-                    }
-                }
-                Err(err) => {
-                    if b.ids.len() >= 4 {
-                        let mid = b.ids.len() / 2;
-                        queue.insert(0, Batch { ids: b.ids[mid..].to_vec() });
-                        queue.insert(0, Batch { ids: b.ids[..mid].to_vec() });
-                    } else {
-                        let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
-                        return Err(err);
-                    }
-                }
-            }
+            done_batches += 1;
+            let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
+            sink.emit(ProgressEvent::Info {
+                stage: "translate".into(),
+                message: format!("{done_batches}/{total_batches}"),
+                progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
+            });
         }
-        done_batches += 1;
-        let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
-        sink.emit(ProgressEvent::Info {
-            stage: "translate".into(),
-            message: format!("{done_batches}/{total_batches}"),
-            progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
-        });
-    }
+        0
+    } else {
+        let r = resolved.as_ref().unwrap();
+        let segments = &t.segments;
+        let title = ep.title.as_str();
+        let show = ep.show_title.as_deref().unwrap_or("");
+        let ep_ctx = ep_ctx.as_ref();
+        pump_batches(
+            queue,
+            translate_concurrency(&cfg, Some(r)),
+            |b| async move {
+                translate_batch(ctx, r, segments, &b, title, show, ep_ctx, target, polish, sink).await
+            },
+            &mut items,
+            |items: &[Option<String>]| -> Result<()> {
+                // A partial save that fails must not stop the run; it is written again after the next batch.
+                let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(items)?);
+                Ok(())
+            },
+            sink,
+            total_batches,
+        )
+        .await?
+    };
 
     db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?)?;
     if !keep_old && items.iter().all(|x| x.is_some()) && matches!(target, "zh-CN" | "zh-TW") {
@@ -905,6 +1005,7 @@ pub fn episode_needs_translation(t: &Transcript) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ctx::NoopSink;
 
     #[test]
     fn batches_split_by_lines_chars_and_gaps() {
@@ -938,5 +1039,198 @@ mod tests {
         let zh = vec![Some("你好世界".repeat(20))];
         let out = transcript_for_model(&segs, Some(&zh), 30);
         assert!(out.starts_with("[01:05] hello world"));
+    }
+
+    fn test_provider(id: &str, group: &str, protocol: &str, base_url: &str) -> ResolvedProvider {
+        ResolvedProvider {
+            provider: llm::Provider { id: id.into(), protocol: protocol.into(), base_url: base_url.into(), model: "test".into() },
+            group: group.into(),
+            needs_key: false,
+        }
+    }
+
+    #[test]
+    fn translate_concurrency_defaults_by_provider_and_honours_the_setting() {
+        let local = test_provider("ollama", "local", "openai", "http://127.0.0.1:11434/v1");
+        let cli = test_provider("cli-claude", "cli", "cli", "");
+        let deepseek = test_provider("deepseek", "provider", "openai", "https://api.deepseek.com/v1");
+        let anthropic = test_provider("anthropic", "provider", "anthropic", "https://api.anthropic.com");
+        assert_eq!(default_translate_concurrency(Some(&local)), 1);
+        assert_eq!(default_translate_concurrency(Some(&cli)), 2);
+        assert_eq!(default_translate_concurrency(Some(&deepseek)), 4);
+        assert_eq!(default_translate_concurrency(Some(&anthropic)), 2);
+        assert_eq!(default_translate_concurrency(None), 2);
+        // 0 means automatic; a value the user sets wins, up to the cap.
+        assert_eq!(resolved_translate_concurrency(Some(0), Some(&local)), 1);
+        assert_eq!(resolved_translate_concurrency(Some(6), Some(&local)), 6);
+        assert_eq!(resolved_translate_concurrency(Some(99), Some(&deepseek)), MAX_TRANSLATE_CONCURRENCY);
+    }
+
+    #[tokio::test]
+    async fn batches_run_in_parallel_with_a_bounded_number_in_flight() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let sink = NoopSink;
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let mut items: Vec<Option<String>> = vec![None; 9];
+        let queue: Vec<Batch> = (0..9).map(|i| Batch { ids: vec![i] }).collect();
+        let (a, p) = (active.clone(), peak.clone());
+        let failed = pump_batches(
+            queue,
+            3,
+            move |b: Batch| {
+                let (a, p) = (a.clone(), p.clone());
+                async move {
+                    let now = a.fetch_add(1, Ordering::SeqCst) + 1;
+                    p.fetch_max(now, Ordering::SeqCst);
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    a.fetch_sub(1, Ordering::SeqCst);
+                    Ok(HashMap::from([(b.ids[0], format!("T{}", b.ids[0]))]))
+                }
+            },
+            &mut items,
+            |_| Ok(()),
+            &sink,
+            9,
+        )
+        .await
+        .unwrap();
+        assert_eq!(failed, 0);
+        assert_eq!(peak.load(Ordering::SeqCst), 3, "three batches should have been in flight at once");
+        assert!(items.iter().all(Option::is_some));
+    }
+
+    #[tokio::test]
+    async fn out_of_order_completion_still_fills_items_by_id() {
+        let sink = NoopSink;
+        let mut items: Vec<Option<String>> = vec![None; 6];
+        let queue = vec![Batch { ids: vec![0, 1] }, Batch { ids: vec![2, 3] }, Batch { ids: vec![4, 5] }];
+        pump_batches(
+            queue,
+            3,
+            |b: Batch| async move {
+                // Earlier batches take longer, so they finish last.
+                tokio::time::sleep(std::time::Duration::from_millis((b.ids[0] * 10) as u64)).await;
+                Ok(b.ids.into_iter().map(|id| (id, format!("T{id}"))).collect::<HashMap<_, _>>())
+            },
+            &mut items,
+            |_| Ok(()),
+            &sink,
+            3,
+        )
+        .await
+        .unwrap();
+        assert_eq!(items, (0..6).map(|i| Some(format!("T{i}"))).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn missing_lines_come_back_alone_and_are_given_up_after_three_tries() {
+        let sink = NoopSink;
+        let tries = std::sync::Arc::new(std::sync::Mutex::new(HashMap::<usize, usize>::new()));
+        let mut items: Vec<Option<String>> = vec![None; 3];
+        let queue = vec![Batch { ids: vec![0, 1, 2] }];
+        let t = tries.clone();
+        let failed = pump_batches(
+            queue,
+            2,
+            move |b: Batch| {
+                let t = t.clone();
+                async move {
+                    let mut out = HashMap::new();
+                    for id in b.ids {
+                        let n = {
+                            let mut map = t.lock().unwrap();
+                            let n = map.entry(id).or_insert(0);
+                            *n += 1;
+                            *n
+                        };
+                        // Line 1 comes back on its first retry; line 2 never does.
+                        if id == 0 || (id == 1 && n >= 2) {
+                            out.insert(id, format!("T{id}"));
+                        }
+                    }
+                    Ok(out)
+                }
+            },
+            &mut items,
+            |_| Ok(()),
+            &sink,
+            1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(items[0].as_deref(), Some("T0"));
+        assert_eq!(items[1].as_deref(), Some("T1"));
+        assert_eq!(items[2], None);
+        assert_eq!(failed, 1);
+        assert_eq!(*tries.lock().unwrap().get(&2).unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_failed_batch_is_split_in_half() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let sink = NoopSink;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut items: Vec<Option<String>> = vec![None; 8];
+        let queue = vec![Batch { ids: (0..8).collect() }];
+        let c = calls.clone();
+        let failed = pump_batches(
+            queue,
+            2,
+            move |b: Batch| {
+                let c = c.clone();
+                async move {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    if b.ids.len() > 2 {
+                        return Err(anyhow!("batch too large"));
+                    }
+                    Ok(b.ids.into_iter().map(|id| (id, format!("T{id}"))).collect::<HashMap<_, _>>())
+                }
+            },
+            &mut items,
+            |_| Ok(()),
+            &sink,
+            1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(failed, 0);
+        assert!(items.iter().all(Option::is_some));
+        // 8 fails and splits into two 4s, each of those into two 2s: one call + two + four.
+        assert_eq!(calls.load(Ordering::SeqCst), 7);
+    }
+
+    #[tokio::test]
+    async fn a_small_failed_batch_aborts_after_saving_progress() {
+        let sink = NoopSink;
+        let mut items: Vec<Option<String>> = vec![None; 2];
+        let queue = vec![Batch { ids: vec![0] }, Batch { ids: vec![1] }];
+        let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s = saved.clone();
+        let res = pump_batches(
+            queue,
+            1,
+            |b: Batch| async move {
+                if b.ids[0] == 0 {
+                    Ok(HashMap::from([(0, "T0".to_string())]))
+                } else {
+                    Err(anyhow!("boom"))
+                }
+            },
+            &mut items,
+            |it: &[Option<String>]| -> Result<()> {
+                s.lock().unwrap().push(it.to_vec());
+                Ok(())
+            },
+            &sink,
+            2,
+        )
+        .await;
+        assert!(res.is_err());
+        assert_eq!(items[0].as_deref(), Some("T0"));
+        assert_eq!(items[1], None);
+        assert_eq!(saved.lock().unwrap().last().map(|it| it[0].clone()), Some(Some("T0".into())));
     }
 }
