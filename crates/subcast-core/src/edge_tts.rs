@@ -34,16 +34,8 @@ static COOLDOWN_UNTIL: AtomicI64 = AtomicI64::new(0);
 /// Server-client clock skew in whole seconds, updated from HTTP 403 `Date` headers.
 static CLOCK_SKEW: AtomicI64 = AtomicI64::new(0);
 
-static TLS_CONFIG: Lazy<Arc<rustls::ClientConfig>> = Lazy::new(|| {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .expect("rustls default protocol versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Arc::new(cfg)
-});
+/// Built from the platform trust store, like every other TLS client, so a MITM proxy's CA is accepted here too.
+static TLS_CONFIG: Lazy<Arc<rustls::ClientConfig>> = Lazy::new(|| Arc::new(crate::tls::client_config()));
 
 // ---- Sec-MS-GEC v2 DRM token (ported from rany2/edge-tts drm.py, LGPL-3.0) -----------------------
 
