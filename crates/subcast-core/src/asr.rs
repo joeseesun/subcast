@@ -584,6 +584,10 @@ async fn youtube_audio_with(ytdlp: &Path, video_id: &str, dir: &Path, cancel: Ar
     // A live stream or running premiere can offer only HLS formats, so `bestaudio` and then the best format with
     // sound keep yt-dlp from failing with "Requested format is not available".
     cmd.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/18/bestaudio/best[acodec!=none]", "--no-playlist", "--no-part"]).args(extra).arg("-o").arg(&template);
+    // On a live stream or running premiere, this downloads the DASH m4a from the start as fragmented MP4, which
+    // needs no ffmpeg (HLS does, and gives MPEG-TS until the stream ends). Finished videos ignore it. The tv
+    // client fails with it ("The page needs to be reloaded"), so that fallback goes without.
+    if !extra.iter().any(|a| a.contains("player_client=tv")) { cmd.arg("--live-from-start"); }
     cmd.arg(format!("https://www.youtube.com/watch?v={video_id}")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().context("无法启动 yt-dlp")?;
     let stderr = child.stderr.take();
