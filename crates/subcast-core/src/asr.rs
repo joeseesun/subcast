@@ -580,8 +580,10 @@ async fn youtube_audio_with(ytdlp: &Path, video_id: &str, dir: &Path, cancel: Ar
     let template = dir.join(format!("{video_id}.%(ext)s"));
     warm_ytdlp(ytdlp).await;
     let mut cmd = ytdlp_command(ytdlp);
-    // m4a (AAC) decodes without ffmpeg; format 18 (mp4 with AAC audio) is the fallback every video has.
-    cmd.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/18", "--no-playlist", "--no-part"]).args(extra).arg("-o").arg(&template);
+    // m4a (AAC) decodes without ffmpeg; format 18 (mp4 with AAC audio) is the fallback every finished video has.
+    // A live stream or running premiere can offer only HLS formats, so `bestaudio` and then the best format with
+    // sound keep yt-dlp from failing with "Requested format is not available".
+    cmd.args(["-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/18/bestaudio/best[acodec!=none]", "--no-playlist", "--no-part"]).args(extra).arg("-o").arg(&template);
     cmd.arg(format!("https://www.youtube.com/watch?v={video_id}")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().context("无法启动 yt-dlp")?;
     let stderr = child.stderr.take();
