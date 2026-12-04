@@ -3985,6 +3985,26 @@ details.vclip-sec[open] > summary.vclip-sec-head .vclip-adv-end > .small { visib
 }
 .sleep-btn { position: relative; gap: 4px; width: auto; min-width: 30px; padding: 0 7px; }
 .sleep-btn.on { color: var(--accent-text); background: var(--accent-soft); }
+.dub-steps { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
+.dub-steps li { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.dub-steps li::marker { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.dub-steps .key-row { align-self: stretch; }
+.dub-test { display: flex; align-items: center; gap: 10px; }
+.dub-adv { display: flex; flex-direction: column; gap: 14px; }
+.dub-field { display: flex; flex-direction: column; gap: 6px; }
+.dub-field select { align-self: flex-start; }
+.dub-field .tf { align-self: stretch; }
+.dub-field .tf-input { text-align: left; }
+.inline-icon { vertical-align: -2px; }
+.setup-title svg { vertical-align: -2px; }
+.dub-btn.on { color: var(--accent-text); background: var(--accent-soft); }
+.dub-pop { width: 272px; }
+.dub-pop .btn { align-self: flex-start; }
+.dub-lede { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.dub-status { margin: 0; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dub-error { margin: 0; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; color: var(--danger, #d4513b); background: color-mix(in srgb, var(--danger, #d4513b) 10%, transparent); }
+.dub-note { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.dub-pop .link-btn { align-self: flex-start; }
 .sleep-badge { font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; }
 .queue-toggle { position: relative; }
 .queue-toggle.has { color: var(--accent-text); }

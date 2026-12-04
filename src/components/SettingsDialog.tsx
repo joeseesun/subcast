@@ -4,7 +4,7 @@ import { sizeMb } from "../lib/format";
 import { ask } from "../lib/confirm";
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Check, ChevronDown, Cloud, Cpu, ExternalLink, FolderOpen, Github, History, Loader2, MessageCircle, Mic, Play, RefreshCw, Terminal, Trash2, Volume2, Wrench, X, Captions, HardDrive, Info, Keyboard, SlidersHorizontal, Sparkles, GraduationCap, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Cloud, Cpu, ExternalLink, FolderOpen, Github, History, Loader2, MessageCircle, Mic, Play, RefreshCw, Terminal, Trash2, Volume2, Wrench, X, Captions, HardDrive, Info, Keyboard, SlidersHorizontal, Sparkles, GraduationCap, Languages, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { ASR_SERVICES, CLOUD_ASR_MAIN, type ThemeSetting } from "../lib/settings";
 import { stopSpeaking } from "../lib/tts";
@@ -29,6 +29,7 @@ import { ShortcutSettings } from "./ShortcutSettings";
 import { ReadingSettings, Seg } from "./ReadingSettings";
 import { LearnSettings } from "./LearnSettings";
 import { TtsSettings } from "./TtsSettings";
+import { DubSettings } from "./DubSettings";
 import { SyncSettings } from "./SyncSettings";
 import { MobileAppCard } from "./MobileAppCard";
 import { DOWNLOAD_PAGE, checkForUpdate, hasUpdate, installUpdate, useUpdate } from "../lib/updater";
@@ -189,9 +190,9 @@ function SettingRow({ title, note, control, disabled }: { title: string; note?: 
 /** Settings, a page of its own (it was a dialog): room for categorized sections, and the player stays usable. */
 export function SettingsView() {
   const { settings, saveSettings, set, notify, settingsSection, settingsNonce } = useStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings, set: s.set, notify: s.notify, settingsSection: s.settingsSection, settingsNonce: s.settingsNonce })));
-  type Section = "subtitles" | "asr" | "ai" | "tts" | "learn" | "general" | "sync" | "advanced" | "about";
+  type Section = "subtitles" | "asr" | "ai" | "tts" | "dub" | "learn" | "general" | "sync" | "advanced" | "about";
   // Old section names (links from elsewhere in the app) land in their new home.
-  const LEGACY: Record<string, Section> = { overview: "subtitles", reading: "subtitles", asr: "asr", model: "ai", tts: "tts", learn: "learn", general: "general", shortcuts: "general", storage: "general", sync: "sync", network: "advanced", agents: "advanced", advanced: "advanced", about: "about", subtitles: "subtitles", ai: "ai" };
+  const LEGACY: Record<string, Section> = { overview: "subtitles", reading: "subtitles", asr: "asr", model: "ai", tts: "tts", dub: "dub", learn: "learn", general: "general", shortcuts: "general", storage: "general", sync: "sync", network: "advanced", agents: "advanced", advanced: "advanced", about: "about", subtitles: "subtitles", ai: "ai" };
   const [section, setSection] = useState<Section>(LEGACY[settingsSection ?? "subtitles"] ?? "subtitles");
   // Asked for a section while the page is already open (a "去设置" link): go there.
   useEffect(() => {
@@ -230,6 +231,7 @@ export function SettingsView() {
     ["asr", tk("语音识别"), Mic],
     ["ai", tk("AI"), Sparkles],
     ["tts", tk("朗读"), Volume2],
+    ["dub", tk("AI 配音"), Languages],
     ["learn", tk("学英语"), GraduationCap],
     ["general", tk("通用"), SlidersHorizontal, true],
     ["sync", tk("订阅同步"), Cloud],
@@ -312,6 +314,7 @@ export function SettingsView() {
           )}
           {section === "ai" && <ModelSettings ProviderEditor={ProviderEditor} />}
           {section === "tts" && <TtsSettings />}
+          {section === "dub" && <DubSettings />}
           {section === "general" && (
             <>
               <section className="setup-block">

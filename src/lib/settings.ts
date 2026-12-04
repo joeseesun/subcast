@@ -48,6 +48,28 @@ export interface TtsService {
   sharedKeyHint?: string;
 }
 
+/** AI 配音 (Seed-Audio 1.5 on 火山方舟): re-voices a foreign episode in Chinese in each speaker's own voice. */
+export interface DubConfig {
+  /** Model id or Ark endpoint id. */
+  model: string;
+  /** Rewrite the translation into spoken Chinese before voicing it (off: speak the subtitle translation as is). */
+  rewrite: boolean;
+  /** Prompt for one sentence; {line} is the Chinese line, {emo} its delivery note. */
+  prompt: string;
+  /** Sentences voiced at once (Ark allows 5 per account and model). */
+  jobs: number;
+}
+
+export const DUB_MODEL = "doubao-seed-audio-1-5-261128";
+// i18n-ignore-start (a prompt for the model)
+export const DUB_PROMPT = "只需要人声，无背景音乐、音效和环境声，不要第二个说话人，开头结尾不留空白。"
+  + "说话人（@音频1）是一档中文播客的主持人，音色严格使用 @音频1，保留原本的嗓音质感、音高和说话节奏；@音频1 是这句话的原声，跟着它的情绪和轻重走。"
+  + "像在录音棚里跟搭档聊天一样说话：口语化、松弛、有真实情绪，有自然的轻重缓急、换气和停顿，"
+  + "不要播音腔，不要朗读感，不要翻译腔，不要带外国口音，人名和品牌按中文习惯读。"
+  + "这句话的表演：{emo}。只朗读引号内台词：“{line}”";
+// i18n-ignore-end
+export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, prompt: DUB_PROMPT, jobs: 4 };
+
 export interface Settings {
   providers: Record<string, Provider>;
   /** Global default AI provider & optional model override; inherited by all tasks (including future features). */
@@ -142,6 +164,7 @@ export interface Settings {
   ttsServices: Record<string, TtsService>;
   /** Speech rate multiplier for TTS synthesis (0.75–1.5, default 1). */
   ttsRate: number;
+  dub: DubConfig;
   /** Legacy Doubao fields kept synced for older versions. */
   ttsVoice: string;
   ttsResource: string;
@@ -541,6 +564,7 @@ export const DEFAULTS: Settings = {
   ttsEngine: "system",
   ttsServices: Object.fromEntries(TTS_SERVICES.map((s) => [s.id, s])),
   ttsRate: 1,
+  dub: DEFAULT_DUB,
   ttsVoice: "zh_female_vv_uranus_bigtts",
   ttsResource: "seed-tts-2.0",
   chatModel: "",
@@ -655,6 +679,7 @@ export async function loadSettings(): Promise<Settings> {
     cloudAsr,
     ttsEngine,
     ttsServices,
+    dub: { ...DEFAULT_DUB, ...(raw.dub ?? {}) },
     sync,
     launchTips,
     introSeen,
