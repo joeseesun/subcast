@@ -1,10 +1,11 @@
 /**
  * [INPUT]: depends on the store (settings, saveSettings, notify); dubTest/clearDubCache from ../lib/api; DUB_MODEL,
- *          DUB_PROMPT from ../lib/settings; KeyField, NO_AUTO from ./KeyField; stopDub from ../lib/dub.
+ *          dubPrompt and the Dub* preset types from ../lib/settings; KeyField, NO_AUTO from ./KeyField; stopDub from ../lib/dub.
  * [OUTPUT]: exports DubSettings, the 设置 › AI 配音 page.
  * [POS]: everything AI 配音 needs, in the 朗读 page's shape: a one-line lede, the key block (with 获取 Key), one
- *        检查连接 button whose failure names its own fix (去开通 / 获取 Key), one style switch, then 高级设置
- *        folded (model id, concurrency, prompt, cache). The model is a setting of its own (not a 朗读 engine): it
+ *        检查连接 button whose failure names its own fix (去开通 / 获取 Key); then the dub itself as dropdowns
+ *        (说话风格, 情绪, 人名读法: presets that build the prompt in settings.ts); 高级设置 folds the model id,
+ *        concurrency, the cache and 自定义提示词, which replaces the presets with the user's own prompt. The model is a setting of its own (not a 朗读 engine): it
  *        voices episodes in the speaker's voice, not text in a preset one.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -14,15 +15,36 @@ import { Check, ChevronDown, ExternalLink, Languages, Loader2 } from "lucide-rea
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "../lib/api";
-import { DUB_MODEL, DUB_PROMPT, type DubConfig } from "../lib/settings";
+import { DUB_MODEL, dubPrompt, type DubConfig, type DubEmotion, type DubNames, type DubStyle } from "../lib/settings";
 import { stopDub } from "../lib/dub";
 import { useStore } from "../store";
-import { t, tr } from "../lib/i18n";
+import { t, tk, tr } from "../lib/i18n";
 import { KeyField, NO_AUTO } from "./KeyField";
 
 const KEY_URL = "https://ark.volcengine.com/region:cn-beijing/apikey";
 const OPEN_URL = "https://ark.volcengine.com/region:cn-beijing/openManagement?LLM=%7B%7D&advancedActiveKey=model";
 const DOC_URL = "https://ark.volcengine.com/region:cn-beijing/docs/seed-audio-1-5";
+
+const STYLES: [DubStyle, string][] = [["chat", tk("自然聊天")], ["host", tk("主持讲述")], ["story", tk("讲故事")], ["calm", tk("平静舒缓")]];
+const EMOTIONS: [DubEmotion, string][] = [["follow", tk("跟随原声")], ["subtle", tk("克制")], ["vivid", tk("更饱满")]];
+const NAMES: [DubNames, string][] = [["zh", tk("中文译名")], ["en", tk("保留英文")]];
+
+/** A settings row with a dropdown on the right. */
+function PickRow<V extends string>({ title, sub, value, options, disabled, onPick }: {
+  title: string; sub: string; value: V; options: [V, string][]; disabled?: boolean; onPick: (v: V) => void;
+}) {
+  return (
+    <div className={`ls-row sg-row${disabled ? " dub-off" : ""}`}>
+      <div className="sg-text">
+        <p className="sg-title">{title}</p>
+        <p className="muted small sg-sub">{sub}</p>
+      </div>
+      <select aria-label={title} value={value} disabled={disabled} onChange={(e) => onPick(e.target.value as V)}>
+        {options.map(([v, label]) => <option key={v} value={v}>{tr(label)}</option>)}
+      </select>
+    </div>
+  );
+}
 
 type CheckState = { state: "idle" | "busy" | "ok" | "error"; msg?: string };
 
@@ -94,6 +116,9 @@ export function DubSettings() {
             </div>
             <button type="button" role="switch" aria-checked={dub.rewrite} aria-label={t("口语化改写")} className={`switch ${dub.rewrite ? "on" : ""}`} onClick={() => save({ rewrite: !dub.rewrite })}><span /></button>
           </div>
+          <PickRow title={t("说话风格")} sub={dub.custom ? t("已使用自定义提示词") : t("配音用什么口吻说")} value={dub.style} options={STYLES} disabled={dub.custom} onPick={(style) => save({ style })} />
+          <PickRow title={t("情绪")} sub={dub.custom ? t("已使用自定义提示词") : t("以原声为准，可以收一点或放一点")} value={dub.emotion} options={EMOTIONS} disabled={dub.custom} onPick={(emotion) => save({ emotion })} />
+          <PickRow title={t("人名读法")} sub={t("比如 Jensen Huang 说成“黄仁勋”还是保留英文")} value={dub.names} options={NAMES} onPick={(names) => save({ names })} />
         </div>
         <p className="muted small">{t("只配你听到的部分，按生成时长计费；配好的句子存在本机，重听免费。")}</p>
       </section>
@@ -116,14 +141,25 @@ export function DubSettings() {
               {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{t("{n} 句", { n })}</option>)}
             </select>
           </label>
-          <div className="dub-field">
-            <span>
-              {t("配音提示词")}
-              {dub.prompt !== DUB_PROMPT && <> · <button type="button" className="link-btn small" onClick={() => save({ prompt: DUB_PROMPT })}>{t("恢复默认")}</button></>}
-            </span>
-            <textarea aria-label={t("配音提示词")} className="cp-instr" rows={6} value={dub.prompt} onChange={(e) => save({ prompt: e.target.value })} />
-            <span>{t("{line} 是台词，{emo} 是表演提示，@音频1 是这句的原声。")}</span>
+          <div className="ls-group">
+            <div className="ls-row sg-row">
+              <div className="sg-text">
+                <p className="sg-title">{t("自定义提示词")}</p>
+                <p className="muted small sg-sub">{t("完全自己写配音提示词，上面的风格和情绪不再生效。")}</p>
+              </div>
+              <button type="button" role="switch" aria-checked={dub.custom} aria-label={t("自定义提示词")} className={`switch ${dub.custom ? "on" : ""}`}
+                onClick={() => save(dub.custom ? { custom: false } : { custom: true, prompt: dub.prompt.trim() ? dub.prompt : dubPrompt({ ...dub, custom: false }) })}><span /></button>
+            </div>
           </div>
+          {dub.custom && (
+            <div className="dub-field">
+              <textarea aria-label={t("自定义提示词")} className="cp-instr" rows={7} value={dub.prompt} onChange={(e) => save({ prompt: e.target.value })} />
+              <span>
+                {t("{line} 是台词，{emo} 是表演提示，@音频1 是这句的原声。")}{" "}
+                <button type="button" className="link-btn small" onClick={() => save({ prompt: dubPrompt({ ...dub, custom: false }) })}>{t("按当前选项重新生成")}</button>
+              </span>
+            </div>
+          )}
           <div className="dub-check">
             <button type="button" className="btn ghost sm" onClick={async () => { stopDub(); await api.clearDubCache(); notify(t("已清除生成的配音")); }}>{t("清除已生成的配音")}</button>
             <span className="spacer" />

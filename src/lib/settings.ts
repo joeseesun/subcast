@@ -49,26 +49,56 @@ export interface TtsService {
 }
 
 /** AI 配音 (Seed-Audio 1.5 on 火山方舟): re-voices a foreign episode in Chinese in each speaker's own voice. */
+export type DubStyle = "chat" | "host" | "story" | "calm";
+export type DubEmotion = "follow" | "subtle" | "vivid";
+export type DubNames = "zh" | "en";
 export interface DubConfig {
   /** Model id or Ark endpoint id. */
   model: string;
   /** Rewrite the translation into spoken Chinese before voicing it (off: speak the subtitle translation as is). */
   rewrite: boolean;
-  /** Prompt for one sentence; {line} is the Chinese line, {emo} its delivery note. */
+  /** How the dub talks, how much feeling it carries, how it says names: the presets the prompt is built from. */
+  style: DubStyle;
+  emotion: DubEmotion;
+  names: DubNames;
+  /** On: `prompt` replaces the presets entirely. */
+  custom: boolean;
+  /** The user's own prompt for one sentence; {line} is the Chinese line, {emo} its delivery note. */
   prompt: string;
   /** Sentences voiced at once (Ark allows 5 per account and model). */
   jobs: number;
 }
 
 export const DUB_MODEL = "doubao-seed-audio-1-5-261128";
-// i18n-ignore-start (a prompt for the model)
-export const DUB_PROMPT = "只需要人声，无背景音乐、音效和环境声，不要第二个说话人，开头结尾不留空白。"
-  + "说话人（@音频1）是一档中文播客的主持人，音色严格使用 @音频1，保留原本的嗓音质感、音高和说话节奏；@音频1 是这句话的原声，跟着它的情绪和轻重走。"
-  + "像在录音棚里跟搭档聊天一样说话：口语化、松弛、有真实情绪，有自然的轻重缓急、换气和停顿，"
-  + "不要播音腔，不要朗读感，不要翻译腔，不要带外国口音，人名和品牌按中文习惯读。"
-  + "这句话的表演：{emo}。只朗读引号内台词：“{line}”";
+// i18n-ignore-start (prompt pieces for the model)
+/** Fixed: one voice (the reference's), clean audio, the line and nothing else. Each call voices one sentence from that
+ *  sentence's own audio, so "one speaker" is per sentence: the episode keeps every speaker's voice. */
+const DUB_BASE = "只需要人声，无背景音乐、音效和环境声，开头结尾不留空白。"
+  + "全程只有一个人说话，音色严格使用 @音频1，保留原本的嗓音质感和音高，不要混入别人的声音。";
+const DUB_STYLE: Record<DubStyle, string> = {
+  chat: "像在录音棚里跟搭档聊天：口语化、松弛，有自然的轻重缓急、换气和停顿。",
+  host: "像专业主持人在节目里讲述：吐字清楚、节奏稳，有交流感，但不要播音腔。",
+  story: "像在给朋友讲一件有意思的事：有画面感，抑扬顿挫，该停就停。",
+  calm: "语气平和、放松，语速稍慢，像深夜电台。",
+};
+const DUB_EMOTION: Record<DubEmotion, string> = {
+  follow: "@音频1 是这句话的原声，跟着它的情绪和轻重走。这句的表演：{emo}。",
+  subtle: "情绪克制，点到为止，参考原声的情绪但收着说。这句的表演：{emo}。",
+  vivid: "情绪比原声更饱满、更有感染力。这句的表演：{emo}，可以演得更足。",
+};
+const DUB_NAMES: Record<DubNames, string> = {
+  zh: "人名和品牌按中文习惯读。",
+  en: "英文人名、品牌和术语用自然的英文发音读，不要中式音译。",
+};
+const DUB_TAIL = "不要朗读感，不要翻译腔，中文部分不要带外国口音。只朗读引号内台词：“{line}”";
 // i18n-ignore-end
-export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, prompt: DUB_PROMPT, jobs: 4 };
+/** The prompt for one sentence: the user's own, or the one the presets make. */
+export function dubPrompt(c: DubConfig): string {
+  // A custom prompt without {line} would never say the line: add the line the presets' way.
+  if (c.custom && c.prompt.trim()) return c.prompt.includes("{line}") ? c.prompt : `${c.prompt.trim()}只朗读引号内台词：“{line}”`; // i18n-ignore
+  return DUB_BASE + (DUB_STYLE[c.style] ?? DUB_STYLE.chat) + (DUB_EMOTION[c.emotion] ?? DUB_EMOTION.follow) + (DUB_NAMES[c.names] ?? DUB_NAMES.zh) + DUB_TAIL;
+}
+export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, style: "chat", emotion: "follow", names: "zh", custom: false, prompt: "", jobs: 4 };
 
 export interface Settings {
   providers: Record<string, Provider>;

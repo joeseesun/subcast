@@ -20,6 +20,7 @@ import { useStore } from "../store";
 import { useJobs } from "./jobs";
 import { setDucked, useVolume, userGainOf } from "./volume";
 import { tk } from "./i18n";
+import { dubPrompt } from "./settings";
 import { dubLines, loadScript, scriptFor, writeScript, type DubLine, type ScriptLine } from "./dubScript";
 
 /** Seconds voiced ahead of the playhead. */
@@ -67,6 +68,7 @@ let lastT = 0;
 let heldQuiet = false;
 
 const dub = () => useStore.getState().settings.dub;
+const scriptOpts = () => ({ rewrite: dub().rewrite, names: dub().names });
 const main = () => useStore.getState().player;
 
 function hold(why: "overrun" | "wait") {
@@ -154,7 +156,7 @@ async function voice(i: number, g: number) {
   try {
     const r = await api.dubLine({
       episodeId: d.episodeId!, start: l.start, end: l.end, model: cfg.model,
-      prompt: cfg.prompt.replace("{emo}", sc.emo).replace("{line}", sc.say),
+      prompt: dubPrompt(cfg).replace("{emo}", sc.emo).replace("{line}", sc.say),
     });
     if (g !== gen) return;
     set({ ready: { ...useDub.getState().ready, [i]: r }, phase: "on" });
@@ -182,7 +184,7 @@ function pump() {
     scripting = true;
     const from = unscripted[0];
     const batch = d.lines.map((_, i) => i).filter((i) => i >= from && d.lines[i].zh).slice(0, SCRIPT_BATCH);
-    void writeScript(d.episodeId, d.lines, batch, script, dub().rewrite)
+    void writeScript(d.episodeId, d.lines, batch, script, scriptOpts())
       .then((next) => { if (g === gen) { script = next; publishSays(); } })
       .finally(() => { scripting = false; if (g === gen) pump(); });
   }
@@ -235,7 +237,7 @@ export async function startDub() {
   stopDub();
   const g = ++gen;
   set({ ...OFF, episodeId: ep.id, phase: "preparing" });
-  script = await loadScript(ep.id, dub().rewrite);
+  script = await loadScript(ep.id, scriptOpts());
   if (g !== gen) return;
   rebuild();
   if (!useDub.getState().lines.some((l) => l.zh)) {
