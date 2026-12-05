@@ -237,6 +237,10 @@ export const api = {
   ttsSynthesize: (req: TtsRequest) => invoke<TtsResult>("tts_synthesize", { req }),
   ttsSystemVoices: () => invoke<SystemVoice[]>("tts_system_voices"),
   clearTtsCache: () => invoke<void>("clear_tts_cache"),
+  /** AI 配音: one sentence re-voiced in Chinese, the original sentence as voice reference (dub.rs). */
+  dubLine: (req: { episodeId: string; start: number; end: number; prompt: string; model?: string }) => invoke<TtsResult>("dub_line", { req }),
+  dubTest: (model?: string) => invoke<TtsResult>("dub_test", { model }),
+  clearDubCache: () => invoke<void>("clear_dub_cache"),
   localTtsStatus: () => invoke<LocalTtsStatus>("local_tts_status"),
   localTtsInstall: (id: string, mirrorFirst: boolean) => invoke<void>("local_tts_install", { id, mirrorFirst }),
   localTtsDelete: (id: string) => invoke<void>("local_tts_delete", { id }),
