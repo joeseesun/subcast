@@ -27,6 +27,10 @@ import { dubLines, loadScript, scriptFor, writeScript, type DubLine, type Script
 const AHEAD = 120;
 /** Sentences scripted per model call. */
 const SCRIPT_BATCH = 24;
+/** The fastest Chinese a fitted dub is asked for, characters per second: past it, a short window gets more time. */
+const FIT_MAX_CPS = 7;
+/** The length a fitted dub is asked for: the original sentence's, unless that would rush the line. */
+const fitSeconds = (l: DubLine, say: string) => Math.max(l.end - l.start, say.length / FIT_MAX_CPS, 1).toFixed(1);
 /** Entering a sentence later than this (a seek) starts its dub part-way through. */
 const LATE = 0.8;
 
@@ -156,7 +160,7 @@ async function voice(i: number, g: number) {
   try {
     const r = await api.dubLine({
       episodeId: d.episodeId!, start: l.start, end: l.end, model: cfg.model,
-      prompt: dubPrompt(cfg).replace("{emo}", sc.emo).replace("{line}", sc.say),
+      prompt: dubPrompt(cfg).split("{emo}").join(sc.emo).split("{line}").join(sc.say).split("{dur}").join(fitSeconds(l, sc.say)),
     });
     if (g !== gen) return;
     set({ ready: { ...useDub.getState().ready, [i]: r }, phase: "on" });

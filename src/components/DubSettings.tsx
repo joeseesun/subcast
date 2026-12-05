@@ -4,8 +4,9 @@
  * [OUTPUT]: exports DubSettings, the 设置 › AI 配音 page.
  * [POS]: everything AI 配音 needs, in the 朗读 page's shape: a one-line lede, the key block (with 获取 Key), one
  *        检查连接 button whose failure names its own fix (去开通 / 获取 Key); then the dub itself as dropdowns
- *        (说话风格, 情绪, 人名读法: presets that build the prompt in settings.ts); 高级设置 folds the model id,
- *        concurrency, the cache and 自定义提示词, which replaces the presets with the user's own prompt. The model is a setting of its own (not a 朗读 engine): it
+ *        (说话风格, 情绪, 人名读法: presets that build the prompt in settings.ts) and 贴合原句时长; 高级设置 folds the
+ *        model id, concurrency, the cache and 自定义提示词, which replaces the presets with the user's own prompt.
+ *        Picking a preset while that is on goes back to the presets (the custom text stays), so nothing is locked. The model is a setting of its own (not a 朗读 engine): it
  *        voices episodes in the speaker's voice, not text in a preset one.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -30,16 +31,16 @@ const EMOTIONS: [DubEmotion, string][] = [["follow", tk("跟随原声")], ["subt
 const NAMES: [DubNames, string][] = [["zh", tk("中文译名")], ["en", tk("保留英文")]];
 
 /** A settings row with a dropdown on the right. */
-function PickRow<V extends string>({ title, sub, value, options, disabled, onPick }: {
-  title: string; sub: string; value: V; options: [V, string][]; disabled?: boolean; onPick: (v: V) => void;
+function PickRow<V extends string>({ title, sub, value, options, onPick }: {
+  title: string; sub: string; value: V; options: [V, string][]; onPick: (v: V) => void;
 }) {
   return (
-    <div className={`ls-row sg-row${disabled ? " dub-off" : ""}`}>
+    <div className="ls-row sg-row">
       <div className="sg-text">
         <p className="sg-title">{title}</p>
         <p className="muted small sg-sub">{sub}</p>
       </div>
-      <select aria-label={title} value={value} disabled={disabled} onChange={(e) => onPick(e.target.value as V)}>
+      <select aria-label={title} value={value} onChange={(e) => onPick(e.target.value as V)}>
         {options.map(([v, label]) => <option key={v} value={v}>{tr(label)}</option>)}
       </select>
     </div>
@@ -72,6 +73,12 @@ export function DubSettings() {
       setCheck({ state: "error", msg: String(e) });
     }
   };
+  // A preset picked while the custom prompt is on means "use the presets again"; the custom text is kept for later.
+  const pick = (patch: Partial<DubConfig>) => {
+    save({ ...patch, custom: false });
+    if (dub.custom) notify(t("已改回按选项配音，自定义提示词仍保留在高级设置里"));
+  };
+  const presetSub = (sub: string) => (dub.custom ? t("现在用的是自定义提示词，选一项即改回选项") : sub);
   const fix = check.state === "error" && check.msg ? fixFor(check.msg) : null;
 
   return (
@@ -116,9 +123,16 @@ export function DubSettings() {
             </div>
             <button type="button" role="switch" aria-checked={dub.rewrite} aria-label={t("口语化改写")} className={`switch ${dub.rewrite ? "on" : ""}`} onClick={() => save({ rewrite: !dub.rewrite })}><span /></button>
           </div>
-          <PickRow title={t("说话风格")} sub={dub.custom ? t("已使用自定义提示词") : t("配音用什么口吻说")} value={dub.style} options={STYLES} disabled={dub.custom} onPick={(style) => save({ style })} />
-          <PickRow title={t("情绪")} sub={dub.custom ? t("已使用自定义提示词") : t("以原声为准，可以收一点或放一点")} value={dub.emotion} options={EMOTIONS} disabled={dub.custom} onPick={(emotion) => save({ emotion })} />
+          <PickRow title={t("说话风格")} sub={presetSub(t("配音用什么口吻说"))} value={dub.style} options={STYLES} onPick={(style) => pick({ style })} />
+          <PickRow title={t("情绪")} sub={presetSub(t("以原声为准，可以收一点或放一点"))} value={dub.emotion} options={EMOTIONS} onPick={(emotion) => pick({ emotion })} />
           <PickRow title={t("人名读法")} sub={t("比如 Jensen Huang 说成“黄仁勋”还是保留英文")} value={dub.names} options={NAMES} onPick={(names) => save({ names })} />
+          <div className="ls-row sg-row">
+            <div className="sg-text">
+              <p className="sg-title">{t("贴合原句时长")}</p>
+              <p className="muted small sg-sub">{t("每句配音和原句一样长，播放不卡顿。关闭则按自然语速说，长句会停下等它说完。")}</p>
+            </div>
+            <button type="button" role="switch" aria-checked={dub.fit} aria-label={t("贴合原句时长")} className={`switch ${dub.fit ? "on" : ""}`} onClick={() => save({ fit: !dub.fit })}><span /></button>
+          </div>
         </div>
         <p className="muted small">{t("只配你听到的部分，按生成时长计费；配好的句子存在本机，重听免费。")}</p>
       </section>
@@ -155,7 +169,7 @@ export function DubSettings() {
             <div className="dub-field">
               <textarea aria-label={t("自定义提示词")} className="cp-instr" rows={7} value={dub.prompt} onChange={(e) => save({ prompt: e.target.value })} />
               <span>
-                {t("{line} 是台词，{emo} 是表演提示，@音频1 是这句的原声。")}{" "}
+                {t("{line} 是台词，{emo} 是表演提示，{dur} 是原句秒数，@音频1 是这句的原声。")}{" "}
                 <button type="button" className="link-btn small" onClick={() => save({ prompt: dubPrompt({ ...dub, custom: false }) })}>{t("按当前选项重新生成")}</button>
               </span>
             </div>

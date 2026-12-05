@@ -61,9 +61,11 @@ export interface DubConfig {
   style: DubStyle;
   emotion: DubEmotion;
   names: DubNames;
+  /** Ask for the original sentence's length ({dur}), so the dub keeps pace and rarely holds the episode. */
+  fit: boolean;
   /** On: `prompt` replaces the presets entirely. */
   custom: boolean;
-  /** The user's own prompt for one sentence; {line} is the Chinese line, {emo} its delivery note. */
+  /** The user's own prompt for one sentence; {line} is the Chinese line, {emo} its delivery note, {dur} its length. */
   prompt: string;
   /** Sentences voiced at once (Ark allows 5 per account and model). */
   jobs: number;
@@ -90,15 +92,20 @@ const DUB_NAMES: Record<DubNames, string> = {
   zh: "人名和品牌按中文习惯读。",
   en: "英文人名、品牌和术语用自然的英文发音读，不要中式音译。",
 };
-const DUB_TAIL = "不要朗读感，不要翻译腔，中文部分不要带外国口音。只朗读引号内台词：“{line}”";
+const DUB_TAIL = "不要朗读感，不要翻译腔，中文部分不要带外国口音。";
+const DUB_LINE = "只朗读引号内台词：“{line}”";
+/** Timestamps set the length: tested on overrunning lines (1.44× and 1.70× the original), they landed at 0.95× and
+ *  0.97× with every word kept, billed at the fitted length (speech_rate is billed before it speeds the audio up). */
+const DUB_FIT = "整段音频时长 {dur} 秒，台词从头说到尾、刚好说完，语速随之调整。只朗读引号内台词：[0.0s:{dur}s]“{line}”";
 // i18n-ignore-end
 /** The prompt for one sentence: the user's own, or the one the presets make. */
 export function dubPrompt(c: DubConfig): string {
   // A custom prompt without {line} would never say the line: add the line the presets' way.
-  if (c.custom && c.prompt.trim()) return c.prompt.includes("{line}") ? c.prompt : `${c.prompt.trim()}只朗读引号内台词：“{line}”`; // i18n-ignore
-  return DUB_BASE + (DUB_STYLE[c.style] ?? DUB_STYLE.chat) + (DUB_EMOTION[c.emotion] ?? DUB_EMOTION.follow) + (DUB_NAMES[c.names] ?? DUB_NAMES.zh) + DUB_TAIL;
+  if (c.custom && c.prompt.trim()) return c.prompt.includes("{line}") ? c.prompt : c.prompt.trim() + DUB_LINE;
+  return DUB_BASE + (DUB_STYLE[c.style] ?? DUB_STYLE.chat) + (DUB_EMOTION[c.emotion] ?? DUB_EMOTION.follow)
+    + (DUB_NAMES[c.names] ?? DUB_NAMES.zh) + DUB_TAIL + (c.fit ? DUB_FIT : DUB_LINE);
 }
-export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, style: "chat", emotion: "follow", names: "zh", custom: false, prompt: "", jobs: 4 };
+export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, style: "chat", emotion: "follow", names: "zh", fit: true, custom: false, prompt: "", jobs: 4 };
 
 export interface Settings {
   providers: Record<string, Provider>;

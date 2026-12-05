@@ -3988,8 +3988,6 @@ details.vclip-sec[open] > summary.vclip-sec-head .vclip-adv-end > .small { visib
 .dub-check { display: flex; align-items: center; gap: 10px; }
 .dub-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .adv-body .dub-jobs { align-self: flex-start; }
-.dub-off .sg-title { color: var(--muted); }
-.dub-off select { opacity: .5; }
 .inline-icon { vertical-align: -2px; }
 .setup-title svg { vertical-align: -2px; }
 .dub-btn.on { color: var(--accent-text); background: var(--accent-soft); }

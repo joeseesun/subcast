@@ -2950,7 +2950,6 @@ const dict: Record<string, string> = {
   "口语化改写": "Rewrite as spoken Chinese",
   "先把译文改成地道的中文口语再配音，字幕同步显示。关闭则照译文念。": "Rewrites the translation into natural spoken Chinese before dubbing; the transcript shows it too. Off reads the translation as is.",
   "只配你听到的部分，按生成时长计费；配好的句子存在本机，重听免费。": "Only what you listen to is dubbed, billed by generated length; dubbed lines stay on this Mac, so replays are free.",
-  "{line} 是台词，{emo} 是表演提示，@音频1 是这句的原声。": "{line} is the line, {emo} the delivery note, @音频1 the sentence's original audio.",
   "自然聊天": "Casual chat",
   "主持讲述": "Host narration",
   "讲故事": "Storytelling",
@@ -2961,7 +2960,6 @@ const dict: Record<string, string> = {
   "中文译名": "Chinese names",
   "保留英文": "Keep English",
   "说话风格": "Speaking style",
-  "已使用自定义提示词": "Using your custom prompt",
   "配音用什么口吻说": "The tone the dub speaks in",
   "情绪": "Emotion",
   "以原声为准，可以收一点或放一点": "Based on the original; tone it down or up",
@@ -2970,6 +2968,11 @@ const dict: Record<string, string> = {
   "自定义提示词": "Custom prompt",
   "完全自己写配音提示词，上面的风格和情绪不再生效。": "Write the whole dubbing prompt yourself; the style and emotion above no longer apply.",
   "按当前选项重新生成": "Rebuild from the current options",
+  "已改回按选项配音，自定义提示词仍保留在高级设置里": "Back to the presets; your custom prompt is kept under Advanced",
+  "现在用的是自定义提示词，选一项即改回选项": "Using your custom prompt; pick one to go back to the presets",
+  "贴合原句时长": "Match the original length",
+  "每句配音和原句一样长，播放不卡顿。关闭则按自然语速说，长句会停下等它说完。": "Each dubbed line lasts as long as the original, so playback doesn't stall. Off: natural pace, and long lines pause the episode until they finish.",
+  "{line} 是台词，{emo} 是表演提示，{dur} 是原句秒数，@音频1 是这句的原声。": "{line} is the line, {emo} the delivery note, {dur} the original length in seconds, @音频1 the sentence's original audio.",
 };
 
 export default dict;
