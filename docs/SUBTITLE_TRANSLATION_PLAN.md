@@ -81,7 +81,7 @@
 - 存储行是 `episode_id = "tm:<单集 id>"`、`kind = zh-CN|zh-TW`。原因：`db::save_transcript` 存新 transcript 时删除该集自己的 blob（含 `zh`），记忆必须活过这一步。
 - 写入方：`jobs.ts`、`liveTranslate.ts`（期 4，边转边译整行译完才写）、`refineJob.ts`（期 5，`q: "refined"` 条目）。`jobs.ts`：`loadTranslation` 把旧 `items[]` 导入记忆；`translateEpisode` 建队列前按记忆补缺，只取当前引擎（或保留的 youtube/shared）的条目；整批完成的行和 `retranslateLine` 的结果写入记忆。流式半成品不写。
 - `reset` 与按 id 重译不读记忆。`items[]` 与 `zh` blob 的格式不变。
-- 已知缺口：单集删除或换 id 时，`tm:<id>` 行不随之删除或迁移（Rust 侧，后续期处理）。
+- 清理与迁移：`db.rs` 删除单集（`delete_episode`）或合并单集改 id（`reconcile_single_episodes`）时同步删除/迁移 `tm:<id>`。
 
 ### V.8 评测基线（现状）
 
@@ -166,8 +166,7 @@ Qwen3 本地加 `-am`，DeepSeek 等只回文本的云端块走 `--align-only`�
 - 与 V.4 的差异：目标链路尚无词级对齐（期 2），成句直接用 ASR 行。有标点的 ASR 结果不调模型，按 Rust `resegment` 的规则拼句，
   保证存盘后的行与直播行文本相同、记忆直接命中；只有无标点结果才走 `sentenceChunk`。
 - 接续：边界不同的行按开始时间与全文拼接直播译文（`carryOver`）。Rust `clean` 改了文字的行（回声、滚动重叠）拿不到，照常重译。
-- 已知缺口：云端块并发时，播放头落在尚未返回的早块里显示空白而不是「识别中」（只比较已识别到的最远位置）；
-  直播 ctx 由前若干行生成，存盘后 `translateEpisode` 因 `basis` 含行数会再做一次 ctx。
+- 已知缺口：直播 ctx 由前若干行生成，存盘后 `translateEpisode` 因 `basis` 含行数会再做一次 ctx。（并发云端块空洞已由 `liveLines.ts::isLiveGap` 修复，播放头落入未返回早期/中间块时显示「识别中…」。）
 
 ---
 

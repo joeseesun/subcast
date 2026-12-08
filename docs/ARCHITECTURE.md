@@ -85,7 +85,8 @@
     - 收尾：转写存盘后 `finishLive` 把直播译文按存盘后的行写进记忆。边界不同的行由 `carryOver` 按开始时间与全文拼接译文。
       模型成句与存盘全文相同时，成句结果直接存为 transcript，不再成句。`translateEpisode` 随后从记忆补齐，不重译。
     - 显示：`useLive` 给出转写中的行与译文。`cueTrack.ts` 统一「转写中 / 转写后」的行，视频覆盖层与音频字幕都从它取。
-      播放头越过已识别位置时显示「识别中…」。
+      播放头越过已识别位置，或落进并发云端块尚未返回的空洞（`liveLines.ts::isLiveGap`）时显示「识别中…」。
+    - 显示层折行与词级推进（`src/lib/pieces.ts`）：长无标点中文复用 `subtitleText.ts::splitCjk` 按词边界切分；视频覆盖层中文超 16 字自动均衡折为两行（`wrapCjkLines`），超两行缩一档字号不截断；当 `seg.words` 存在时，`segmentProgress` 按词级时间戳推进分片与卡拉 OK，不再假设语速均匀。
   - 机翻占位（`src/lib/machinePlaceholder.ts`，方案 §4.7）：某行 1.5s × 倍速内要上屏仍无译文，单独用谷歌 gtx 译这一行，灰色显示。
     最多 2 个请求同时进行；失败的行 10s 后再试。占位只在内存里，不写 `items[]`、翻译记忆与共享库。
   - `id|text` 行协议的解析在 `src/lib/lineProtocol.ts`，快译档与精修档共用，`ai.ts` 转出。
@@ -98,8 +99,8 @@
   - 全部场景完成后做全期一致性：ctx 术语与说话人在 ≥2 行出现且有行未用 ctx 译法时，一次请求改正这些行。
   - 调度：`App.tsx` 启动 `startRefineWatcher`。只精修正在播放的单集；快译档追上播放头（前方 60 秒已译）或结束后才开始。场景从播放头往后、再回到开头，并发 2，可暂停。
   - 替换：结果立即写入翻译记忆（`q: "refined"`、`v: PROMPT_VERSION`）。`items[]` 里的行在离开屏幕后才替换（不在显示中，且不在 2 秒内显示），并且只在该行仍是当初的草稿时替换。
-  - 续跑：记忆里每个有草稿的行都有当前版本 refined 条目的场景算已完成。全期完成后再次 `shareTranslation`，共享库得到精修后的 `items`。
-  - 已知缺口：`shareTranslation` 不带档位与提示词版本（要改 Rust 与服务端）；精修不改 cue 边界，中英联合切分（§8 第 4 步）未做。
+  - 续跑：记忆里每个有草稿的行都有当前版本 refined 条目的场景算已完成。全期完成后再次 `shareTranslation`（携带 `tier: "refined"` 与 `PROMPT_VERSION`），共享库按档位和版本择优保存，不被旧版或快译覆盖。
+  - 已知缺口：精修不改 cue 边界，中英联合切分（§8 第 4 步）未做。
 - **AI 配音**（`crates/subcast-core/src/dub.rs` + `src/lib/dubScript.ts` + `src/lib/dub.ts` + `src/lib/labs.ts`）：用原主播的声音和语气把外语节目说成中文。
   - 实验开关（`labs.ts`）：默认隐藏播放栏按钮与设置页入口（不影响正式发版）；在「设置 › 关于」2 秒内连点 SubCast 图标 5 次可本地开启/关闭（存 `localStorage`，关闭时自动停播配音）。
   - 模型：火山方舟 Seed-Audio 1.5（`/api/v3/contents/generations`，同步，文本 + 参考音频）。模型 ID 在「设置 › AI 配音」单独可改，可填接入点 ID。

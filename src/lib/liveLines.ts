@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./api 的 Segment 类型（仅类型，运行时零依赖，node 可直接跑测试）
- * [OUTPUT]: 导出 cleanLive、isPunctuated、groupLines、joinGroup、openRuns、flatText、carryOver
+ * [OUTPUT]: 导出 cleanLive、isPunctuated、groupLines、joinGroup、openRuns、flatText、carryOver、isLiveGap
  * [POS]: lib 里边转边译的「行」规则。ASR 流出的碎句先按 Rust transcript::resegment 的同一规则拼成整句（滞后一组），
  *        这样转写存盘后的行与直播时翻译的行文本一致，翻译记忆直接命中；边界仍不同的行由 carryOver 按时间与文本拼回译文。
  *        liveTranslate.ts 是唯一调用方。
@@ -139,4 +139,23 @@ export function carryOver(finals: Segment[], live: Segment[], zhOf: (s: Segment)
     const zh = parts.map(zhOf);
     return zh.every((x) => x) ? zh.join("") : null;
   });
+}
+
+// ---- 并发云端块空洞检测 --------------------------------------------------------------------------------------
+/**
+ * 转写进行中，判断播放头 `time` 是否已经追上进度，或落进尚未返回的早期并发块空洞里（应显示「识别中…」而非空白）。
+ * `segs` 按开始时间排序，`heard` 为目前收到的最远时间戳。
+ */
+export function isLiveGap(segs: readonly Pick<Segment, "start" | "end">[], heard: number, time: number): boolean {
+  if (time >= heard - 0.05) return true;
+  if (!segs.length) return true;
+  // 云端并发切块（常见 60s 一块）：第 2+ 块先返回时，开头块仍在路上（排除正常短片头音乐）。
+  if (segs[0].start >= 15 && time < segs[0].start - 1.5) return true;
+  // 相邻两段间出现 ≥25s 大空洞且播放头落入其中，视为中间并发块尚未返回。
+  for (let i = 0; i + 1 < segs.length; i++) {
+    const end = segs[i].end, nextStart = segs[i + 1].start;
+    if (time <= end + 1.5) return false;
+    if (time < nextStart - 1.5) return nextStart - end >= 25;
+  }
+  return false;
 }
