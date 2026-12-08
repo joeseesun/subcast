@@ -134,7 +134,7 @@ export function DubSettings() {
             <button type="button" role="switch" aria-checked={dub.fit} aria-label={t("贴合原句时长")} className={`switch ${dub.fit ? "on" : ""}`} onClick={() => save({ fit: !dub.fit })}><span /></button>
           </div>
         </div>
-        <p className="muted small">{t("只配你听到的部分，按生成时长计费；配好的句子存在本机，重听免费。")}</p>
+        <p className="muted small">{t("点击后生成整集配音，按生成时长计费（参考价 ¥1/分钟）；配好的句子存在本机，重听免费。")}</p>
       </section>
 
       <div className="row-actions">

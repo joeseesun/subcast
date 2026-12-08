@@ -3,19 +3,19 @@
  *          the transcript and translation; volume.ts to silence the episode and follow the user's level;
  *          dubScript.ts for the sentences and what each one says.
  * [OUTPUT]: exports useDub (state for the interface), useDubSays (spoken line per cue), startDub, stopDub, toggleDub,
- *           isDubFatal.
- * [POS]: the playback half of AI 配音. Voices sentences from the playhead to AHEAD seconds on (never the whole
- *        episode up front, so a listen costs what is heard), then plays each one when the episode reaches it.
- *        The episode's player is the clock and stays muted: a dub longer than its sentence holds the episode
- *        until it finishes, and a sentence not voiced yet holds it until it is, so subtitles never drift.
- *        A sentence that fails plays in the original voice.
+ *           retryFailedDub, isDubFatal, DUB_PRICE_PER_MIN, estimateDub, formatDubYuan, type DubEstimate.
+ * [POS]: the playback half of AI 配音. Voices the entire episode once the user starts it (prioritizing from the
+ *        playhead forward, then wrapping around from the beginning so every sentence is dubbed), then plays each
+ *        sentence when the episode reaches it. The episode's player is the clock and stays muted: a dub longer than
+ *        its sentence holds the episode until it finishes, and a sentence not voiced yet holds it until it is, so
+ *        subtitles never drift. A sentence that fails plays in the original voice.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { api } from "./api";
+import { api, type Segment } from "./api";
 import { useStore } from "../store";
 import { useJobs } from "./jobs";
 import { setDucked, useVolume, userGainOf } from "./volume";
@@ -23,8 +23,8 @@ import { tk } from "./i18n";
 import { dubPrompt } from "./settings";
 import { dubLines, loadScript, scriptFor, writeScript, type DubLine, type ScriptLine } from "./dubScript";
 
-/** Seconds voiced ahead of the playhead. */
-const AHEAD = 120;
+/** Volcano Engine Ark official `doubao-seed-audio-1-5` 多模态参考生音频（输入不含视频）单价：1.00 元/分钟，按生成音频时长计费。 */
+export const DUB_PRICE_PER_MIN = 1.0;
 /** Sentences scripted per model call. */
 const SCRIPT_BATCH = 24;
 /** The fastest Chinese a fitted dub is asked for, characters per second: past it, a short window gets more time. */
@@ -33,6 +33,41 @@ const FIT_MAX_CPS = 7;
 const fitSeconds = (l: DubLine, say: string) => Math.max(l.end - l.start, say.length / FIT_MAX_CPS, 1).toFixed(1);
 /** Entering a sentence later than this (a seek) starts its dub part-way through. */
 const LATE = 0.8;
+
+export interface DubEstimate {
+  seconds: number;
+  lines: number;
+  yuan: number;
+}
+
+/** Estimates total dubbed audio duration and approximate cost for an episode before the user clicks start. */
+export function estimateDub(
+  segments: Segment[] | undefined,
+  items: (string | null)[] | undefined,
+  fallbackSeconds: number,
+  fit: boolean,
+): DubEstimate | null {
+  if (segments?.length) {
+    const all = dubLines(segments, items ?? []);
+    const cps = fit ? FIT_MAX_CPS : 4.5;
+    const seconds = all.reduce((sum, l) => {
+      const base = Math.max(0, l.end - l.start);
+      const byText = l.zh ? l.zh.length / cps : 0;
+      return sum + Math.max(base, byText, 1);
+    }, 0);
+    if (seconds > 0) return { seconds, lines: all.length, yuan: (seconds / 60) * DUB_PRICE_PER_MIN };
+  }
+  if (fallbackSeconds > 0) {
+    return { seconds: fallbackSeconds, lines: 0, yuan: (fallbackSeconds / 60) * DUB_PRICE_PER_MIN };
+  }
+  return null;
+}
+
+export function formatDubYuan(yuan: number): string {
+  if (yuan < 0.1) return "0.1";
+  if (yuan < 10) return yuan.toFixed(1);
+  return String(Math.round(yuan));
+}
 
 export type DubPhase = "off" | "preparing" | "on" | "error";
 interface Dub {
@@ -176,18 +211,33 @@ async function voice(i: number, g: number) {
   if (g === gen) { pump(); tick(); }
 }
 
-/** Starts work on the sentences from the playhead to AHEAD seconds on: their script first, then their voice. */
+/** Returns all voiced-eligible line indexes, starting from the playhead forward and wrapping back to 0. */
+function orderedLines(lines: DubLine[], t: number): number[] {
+  const ahead: number[] = [];
+  const before: number[] = [];
+  lines.forEach((l, i) => {
+    if (!l.zh) return;
+    if (l.end >= t - 0.5) ahead.push(i);
+    else before.push(i);
+  });
+  return ahead.concat(before);
+}
+
+/** Starts work on all sentences of the episode: from the playhead forward first, then wrapping from the start. */
 function pump() {
   const d = useDub.getState();
   if (d.phase === "off" || d.phase === "error" || !d.episodeId) return;
   const g = gen, t = useStore.getState().time;
-  const want: number[] = [];
-  d.lines.forEach((l, i) => { if (l.zh && l.end >= t - 0.5 && l.start <= t + AHEAD) want.push(i); });
+  const want = orderedLines(d.lines, t);
   const unscripted = want.filter((i) => !scriptFor(script, d.lines[i]));
   if (unscripted.length && !scripting) {
     scripting = true;
     const from = unscripted[0];
-    const batch = d.lines.map((_, i) => i).filter((i) => i >= from && d.lines[i].zh).slice(0, SCRIPT_BATCH);
+    // Keep the batch contiguous in episode order so writeScript's preceding context stays coherent.
+    const batch = d.lines
+      .map((_, i) => i)
+      .filter((i) => i >= from && d.lines[i].zh && !scriptFor(script, d.lines[i]))
+      .slice(0, SCRIPT_BATCH);
     void writeScript(d.episodeId, d.lines, batch, script, scriptOpts())
       .then((next) => { if (g === gen) { script = next; publishSays(); } })
       .finally(() => { scripting = false; if (g === gen) pump(); });
@@ -198,6 +248,25 @@ function pump() {
     if (d.ready[i] || d.failed[i] != null || inflight.has(i) || !scriptFor(script, d.lines[i])) continue;
     void voice(i, g);
   }
+  if (
+    d.phase === "preparing"
+    && !unscripted.length
+    && inflight.size === 0
+    && !want.some((i) => !d.ready[i] && d.failed[i] == null)
+  ) {
+    if (Object.keys(d.ready).length === 0) {
+      stopDub(Object.values(d.failed)[0] ?? tk("AI 配音生成失败"));
+    } else {
+      set({ phase: "on" });
+    }
+  }
+}
+
+export function retryFailedDub() {
+  const d = useDub.getState();
+  if (d.phase !== "on" && d.phase !== "preparing") return;
+  set({ failed: {} });
+  pump();
 }
 
 function publishSays() {
