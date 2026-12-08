@@ -50,7 +50,7 @@ import { addNextInQueue, addToQueue, toggleFavorite, useLibrary } from "../lib/l
 import { markWatched, useEpisodeWatch } from "../lib/watched";
 import { YtVideoStrip } from "./YtPromo";
 import { SubtitleTune } from "./SubtitleTune";
-import { pieceAt, pieces } from "../lib/pieces";
+import { pieceAt, pieces, segmentProgress, wrapCjkLines } from "../lib/pieces";
 import { setSubLift } from "../lib/reading";
 import { subtitleModeFor } from "../lib/settings";
 import { isUntranslated } from "../lib/translationCheck";
@@ -120,13 +120,16 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
   const segs = track?.segs;
   const livePos = useStore(useShallow((s) => {
     const t = s.current?.id === ep.id ? s.time : ep.progress;
-    // Playback has caught up with the transcription: "识别中" once the last line has had its moment.
-    const wait = recognizing(track, t) && (!segs?.length || t > segs[segs.length - 1].end + 1.5);
+    // Playback has caught up with the transcription (or landed inside an unreturned cloud chunk gap).
+    const idx = segs?.length ? activeIndex(segs, t) : -1;
+    const activeSeg = idx >= 0 ? segs?.[idx] : undefined;
+    const onLine = !!activeSeg && t >= activeSeg.start - 1.5 && t <= activeSeg.end + 1.5;
+    const wait = recognizing(track, t) && !onLine;
     if (!segs?.length || wait) return { i: -1, k: 0, wait };
-    const i = Math.max(0, activeIndex(segs, t));
+    const i = Math.max(0, idx);
     const seg = segs[i];
     if (!seg) return { i: -1, k: 0, wait };
-    const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
+    const progress = segmentProgress(seg, t);
     const cjk = /[一-鿿]/.test(seg.text);
     const origPs = pieces(seg.text, cjk);
     return { i, k: pieceIndex(origPs, progress), wait };
@@ -138,9 +141,11 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
   if (!card) held.current = livePos;
   const pos = held.current;
   const karaokeRef = useRef<HTMLParagraphElement>(null);
-  const segStart = segs?.[pos.i]?.start ?? 0;
-  const segEnd = segs?.[pos.i]?.end ?? 0;
-  const segOrigText = segs?.[pos.i]?.text ?? "";
+  const activeSeg = segs?.[pos.i];
+  const segStart = activeSeg?.start ?? 0;
+  const segEnd = activeSeg?.end ?? 0;
+  const segOrigText = activeSeg?.text ?? "";
+  const segWords = activeSeg?.words;
   const segZhRaw = pos.i >= 0 ? items?.[pos.i] ?? machineFor(machine, segOrigText) : undefined;
   const isPlayingHere = useStore((s) => s.current?.id === ep.id && s.playing);
 
@@ -162,7 +167,7 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
     for (let j = 0; j < pos.k; j++) accLen += ps[j]?.length ?? 0;
     const pStart = accLen / totalLen;
     const pLen = Math.max(0.05, (ps[pos.k]?.length ?? 1) / totalLen);
-    const dur = Math.max(0.5, segEnd - segStart);
+    const timedSeg = { start: segStart, end: segEnd, words: segWords };
     const feather = 0.065;
     let anchorStoreTime = useStore.getState().time;
     let anchorPerf = performance.now();
@@ -184,7 +189,7 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
       const estTime = isPlayingHere
         ? anchorStoreTime + Math.min(0.35, Math.max(0, ((nowPerf - anchorPerf) / 1000) * rate))
         : st.time;
-      const overall = Math.min(1, Math.max(0, (estTime - segStart) / dur));
+      const overall = segmentProgress(timedSeg, estTime);
       const frac = Math.min(1, Math.max(0, (overall - pStart) / pLen));
 
       if (!isPlayingHere && frac <= 0.02) {
@@ -213,7 +218,7 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
     };
     raf = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(raf);
-  }, [ep.id, pos.i, pos.k, segStart, segEnd, segOrigText, segZhRaw, isPlayingHere, mode, origFirst, !!marks]);
+  }, [ep.id, pos.i, pos.k, segStart, segEnd, segOrigText, segWords, segZhRaw, isPlayingHere, mode, origFirst, !!marks]);
 
   if (!track || mode === "off") return null;
   if (gapLeft > 0) return (
@@ -325,7 +330,7 @@ function SubtitleLine({ ep }: { ep: Episode }) {
     const i = activeIndex(segs, t);
     const seg = segs[i];
     if (!seg || t > seg.end + 1.5) return none;
-    const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
+    const progress = segmentProgress(seg, t);
     const cjk = /[一-鿿]/.test(seg.text);
     const zhRaw = items?.[i];
     const validZh = zhRaw && !isUntranslated(seg.text, zhRaw) ? zhRaw : "";
@@ -387,7 +392,12 @@ function SubtitleLine({ ep }: { ep: Episode }) {
     if (d.hadCard) return;
     click.current = window.setTimeout(() => useStore.getState().player?.toggle(), 260);
   };
-  const zhEl = cue.zh && mode !== "original" ? <p key="zh" className={`sub-zh${cue.machine ? " machine" : ""}`}>{cue.zh}</p> : null;
+  const zhWrap = cue.zh && mode !== "original" ? wrapCjkLines(cue.zh) : null;
+  const zhEl = zhWrap && zhWrap.lines.length ? (
+    <p key="zh" className={`sub-zh${cue.machine ? " machine" : ""}${zhWrap.compact ? " compact" : ""}`}>
+      {zhWrap.lines.length > 1 ? zhWrap.lines.map((l, idx) => <span key={idx}>{idx > 0 && <br />}{l}</span>) : zhWrap.lines[0]}
+    </p>
+  ) : null;
   const origEl = (mode !== "translation" || !cue.zh) ? <p key="orig" className="sub-orig"><SubText text={cue.orig} marks={marks} /></p> : null;
   return (
     <div className="subtitle-overlay">

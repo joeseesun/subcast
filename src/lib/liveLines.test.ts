@@ -1,7 +1,7 @@
 // Run: node src/lib/liveLines.test.ts (Node 22.6+ runs TypeScript directly).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { carryOver, cleanLive, flatText, groupLines, isPunctuated, joinGroup, openRuns } from "./liveLines.ts";
+import { carryOver, cleanLive, flatText, groupLines, isLiveGap, isPunctuated, joinGroup, openRuns } from "./liveLines.ts";
 import type { Segment } from "./api";
 
 const seg = (start: number, end: number, text: string, extra: Partial<Segment> = {}): Segment => ({ start, end, text, ...extra });
@@ -77,4 +77,26 @@ test("carry over: exact lines, merged lines and mismatches", () => {
 test("flat text ignores case, spaces and punctuation", () => {
   assert.equal(flatText("Hello, World!"), flatText("hello world"));
   assert.equal(flatText("我们 今天。"), "我们今天");
+});
+
+test("isLiveGap detects unreturned early/middle cloud chunks while ignoring short pauses", () => {
+  // Chunk 2 (60-120s) arrived before chunk 1 (0-60s).
+  const lateFirst = [seg(61, 66, "second chunk")];
+  assert.equal(isLiveGap(lateFirst, 120, 20), true);
+  assert.equal(isLiveGap(lateFirst, 120, 63), false);
+
+  // Normal short intro music (<15s) before speech starts is not a missing chunk.
+  const normalIntro = [seg(8, 12, "welcome")];
+  assert.equal(isLiveGap(normalIntro, 30, 3), false);
+
+  // Chunk 1 and chunk 3 arrived, chunk 2 (60-120s) still in flight.
+  const middleHole = [seg(0, 58, "chunk one"), seg(121, 130, "chunk three")];
+  assert.equal(isLiveGap(middleHole, 180, 40), false);
+  assert.equal(isLiveGap(middleHole, 180, 75), true);
+  assert.equal(isLiveGap(middleHole, 180, 125), false);
+  assert.equal(isLiveGap(middleHole, 180, 185), true);
+
+  // A 10-second music/silence gap inside returned chunks is not flagged as recognizing.
+  const shortSilence = [seg(0, 10, "a"), seg(20, 30, "b")];
+  assert.equal(isLiveGap(shortSilence, 30, 15), false);
 });

@@ -162,6 +162,10 @@ fn migrate_episode_pairs(
         }
         tx.execute("UPDATE OR IGNORE blobs SET episode_id = ?1 WHERE episode_id = ?2", params![new_ep.id, old.id])?;
         tx.execute("DELETE FROM blobs WHERE episode_id = ?1", [&old.id])?;
+        // Migrate per-episode translation memory (`tm:<id>`) along with the episode's own blobs.
+        let (old_tm, new_tm) = (format!("tm:{}", old.id), format!("tm:{}", new_ep.id));
+        tx.execute("UPDATE OR IGNORE blobs SET episode_id = ?1 WHERE episode_id = ?2", params![new_tm, old_tm])?;
+        tx.execute("DELETE FROM blobs WHERE episode_id = ?1", [&old_tm])?;
         tx.execute(
             "UPDATE OR IGNORE listens SET episode_id = ?1, show_id = ?3 WHERE episode_id = ?2",
             params![new_ep.id, old.id, new_ep.show_id],
@@ -171,6 +175,8 @@ fn migrate_episode_pairs(
         tx.execute("DELETE FROM sync_episodes WHERE episode_id = ?1", [&old.id])?;
         tx.execute("UPDATE OR IGNORE sync_blobs SET episode_id = ?1 WHERE episode_id = ?2", params![new_ep.id, old.id])?;
         tx.execute("DELETE FROM sync_blobs WHERE episode_id = ?1", [&old.id])?;
+        tx.execute("UPDATE OR IGNORE sync_blobs SET episode_id = ?1 WHERE episode_id = ?2", params![new_tm, old_tm])?;
+        tx.execute("DELETE FROM sync_blobs WHERE episode_id = ?1", [&old_tm])?;
         tx.execute("DELETE FROM episodes WHERE id = ?1", [&old.id])?;
         remapped.push((old.id.clone(), new_ep.id.clone()));
     }
@@ -423,10 +429,11 @@ pub fn delete_episode(conn: &Connection, id: &str) -> Result<bool> {
         return Ok(false);
     }
     let tx = conn.unchecked_transaction()?;
+    let tm_id = format!("tm:{id}");
     tx.execute("DELETE FROM transcripts WHERE episode_id=?1", [id])?;
-    tx.execute("DELETE FROM blobs WHERE episode_id=?1", [id])?;
+    tx.execute("DELETE FROM blobs WHERE episode_id IN (?1, ?2)", params![id, tm_id])?;
     tx.execute("DELETE FROM sync_episodes WHERE episode_id=?1", [id])?;
-    tx.execute("DELETE FROM sync_blobs WHERE episode_id=?1", [id])?;
+    tx.execute("DELETE FROM sync_blobs WHERE episode_id IN (?1, ?2)", params![id, tm_id])?;
     tx.execute("DELETE FROM episodes WHERE id=?1", [id])?;
     if let Some(raw) = get_blob(&tx, "_app", "favorites")? {
         if let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
@@ -1109,6 +1116,7 @@ mod tests {
         )
         .unwrap();
         set_blob(&conn, "single_vid1", "summary", "Single AI summary").unwrap();
+        set_blob(&conn, "tm:single_vid1", "zh-CN", r#"{"abc":{"t":"你好","e":"llm"}}"#).unwrap();
         conn.execute(
             "INSERT INTO listens(day, hour, episode_id, show_id, seconds) VALUES('2026-11-29', 9, 'single_vid1', 'single', 60.0)",
             [],
@@ -1147,6 +1155,8 @@ mod tests {
         assert_eq!(found.id, "ch_vid1");
         assert_eq!(found.progress, 95.0);
         assert_eq!(get_blob(&conn, "ch_vid1", "summary").unwrap().as_deref(), Some("Single AI summary"));
+        assert_eq!(get_blob(&conn, "tm:ch_vid1", "zh-CN").unwrap().as_deref(), Some(r#"{"abc":{"t":"你好","e":"llm"}}"#));
+        assert_eq!(get_blob(&conn, "tm:single_vid1", "zh-CN").unwrap(), None);
         assert_eq!(get_blob(&conn, "ch_vid1", "single-author").unwrap(), None);
         assert_eq!(get_blob(&conn, "ch_vid1", "youtube-channel-feed").unwrap(), None);
         let listen_show: String = conn
@@ -1167,6 +1177,7 @@ mod tests {
         };
         upsert_episodes(&mut conn, std::slice::from_ref(&s2)).unwrap();
         set_blob(&conn, "single_vid2", "single-author", "Auth 2").unwrap();
+        set_blob(&conn, "tm:single_vid2", "zh-CN", r#"{"def":{"t":"再见","e":"llm"}}"#).unwrap();
         set_blob(&conn, "_app", "favorites", r#"[{"id":"ch_vid1","at":1},{"id":"single_vid2","at":2}]"#).unwrap();
         conn.execute(
             "INSERT INTO listens(day, hour, episode_id, show_id, seconds) VALUES('2026-11-29', 10, 'single_vid2', 'single', 45.0)",
@@ -1176,6 +1187,7 @@ mod tests {
         assert!(delete_episode(&conn, "single_vid2").unwrap());
         assert!(get_episode(&conn, "single_vid2").unwrap().is_none());
         assert_eq!(get_blob(&conn, "single_vid2", "single-author").unwrap(), None);
+        assert_eq!(get_blob(&conn, "tm:single_vid2", "zh-CN").unwrap(), None);
         assert!(!get_blob(&conn, "_app", "favorites").unwrap().unwrap().contains("single_vid2"));
         let kept_listen: f64 = conn
             .query_row("SELECT seconds FROM listens WHERE episode_id='single_vid2'", [], |r| r.get(0))

@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import type { Segment } from "./api";
 import { needsTranslation, useJobs } from "./jobs";
 import { useLive, type LiveTrack } from "./liveTranslate";
+import { isLiveGap } from "./liveLines";
 
 export interface CueTrack {
   segs: Segment[];
@@ -47,7 +48,7 @@ export function useCueTrack(epId: string): CueTrack | null {
   }, [tr, items, live, running]);
 }
 
-/** 播放已经追上识别：此刻还没有字，显示「识别中」而不是空白。 */
+/** 播放已经追上识别，或落进尚未返回的早期并发块空洞：此刻还没有字，显示「识别中」而不是空白。 */
 export function recognizing(track: CueTrack | null, time: number): boolean {
-  return !!track?.live && time >= track.heard - 0.05;
+  return !!track?.live && isLiveGap(track.segs, track.heard, time);
 }

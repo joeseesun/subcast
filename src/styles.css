@@ -1385,6 +1385,7 @@ input:focus, select:focus, textarea:focus { border-color: color-mix(in srgb, var
 /* Machine placeholder (plan §4.7): greyed until the model's translation replaces it; "识别中" when playback catches up with ASR. */
 .zh.machine { color: var(--muted) !important; }
 .sub-zh.machine { opacity: .62; }
+.sub-zh.compact { font-size: clamp(14px, 1.45vw, 19px); }
 .sub-wait { opacity: .72; }
 .line-wait .orig { display: inline-flex; align-items: center; gap: 6px; }
 @keyframes ia-caret { 50% { opacity: 0; } }
