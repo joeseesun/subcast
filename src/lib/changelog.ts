@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.3.25",
+    date: "2026-12-08",
+    items: [
+      { kind: "new", text: tk("新增实验功能：AI 中文配音（火山方舟 Seed-Audio 1.5），在「关于」页连点应用图标 5 次可开启体验，支持整集耗时与花费预估、贴合原句时长及失败重试") },
+      { kind: "improve", text: tk("字幕播放升级为词级时间推进与长中文均衡折行，并发云转写遇空洞时给出清晰提示并支持清理旧翻译记忆") },
+      { kind: "fix", text: tk("清理复制菜单样式并将剪辑历史迁移至统一 Popover，修复本地开发构建误装旧产物的问题") },
+    ],
+  },
+  {
     version: "0.3.24",
     date: "2026-12-03",
     items: [
