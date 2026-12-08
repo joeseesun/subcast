@@ -2984,6 +2984,9 @@ const dict: Record<string, string> = {
   "{line} 是台词，{emo} 是表演提示，{dur} 是原句秒数，@音频1 是这句的原声。": "{line} is the line, {emo} the delivery note, {dur} the original length in seconds, @音频1 the sentence's original audio.",
   "已开启实验功能：AI 配音": "Experimental feature enabled: AI Dubbing",
   "已关闭实验功能：AI 配音": "Experimental feature disabled: AI Dubbing",
+  "新增实验功能：AI 中文配音（火山方舟 Seed-Audio 1.5），在「关于」页连点应用图标 5 次可开启体验，支持整集耗时与花费预估、贴合原句时长及失败重试": "Experimental AI Chinese Dubbing (Volcano Ark Seed-Audio 1.5): click the app icon 5 times on the About page to enable, with episode cost/duration estimates, original-length matching, and failed-line retry",
+  "字幕播放升级为词级时间推进与长中文均衡折行，并发云转写遇空洞时给出清晰提示并支持清理旧翻译记忆": "Word-level subtitle progression and balanced line breaks for long Chinese captions, clear gap notices during parallel cloud transcription, and translation memory cleanup",
+  "清理复制菜单样式并将剪辑历史迁移至统一 Popover，修复本地开发构建误装旧产物的问题": "Polished copy menu styling, moved Clip History to the unified Popover, and fixed local builds occasionally installing stale artifacts",
 };
 
 export default dict;
