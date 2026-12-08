@@ -12,6 +12,7 @@ import { useYouTubeSignIn } from "./YouTubeAccount";
 import { BrowserAccess } from "./BrowserAccess";
 import { SleepTimerPopover } from "./SleepTimerPopover";
 import { DubButton } from "./DubButton";
+import { useLab } from "../lib/labs";
 import { Popover } from "./Popover";
 import { Tooltip } from "./Tooltip";
 import { clock } from "../lib/format";
@@ -1765,6 +1766,7 @@ function NativeVideo({ ep, src, kind, isLocal, onFullscreen, onFail, onLoaded, o
 
 export function Controls({ compact = false, video = false, chapters }: { compact?: boolean; video?: boolean; chapters?: Chapter[] }) {
   const clipTools = useClipTools();
+  const dubLab = useLab("dub");
   const queueLen = useLibrary((s) => s.queue.length);
   // Whole seconds: the clock and bar move once a second instead of re-rendering on every time update.
   // The bar and clock follow the player's own clock (`rawTime`), which can differ from subtitle time.
@@ -1911,7 +1913,7 @@ export function Controls({ compact = false, video = false, chapters }: { compact
       <span className="time">{length ? clock(length) : "--:--"}</span>
       <VolumeControl />
       <RateMenu rate={playbackRate} max={player?.maxRate} />
-      {!compact && <DubButton />}
+      {!compact && dubLab && <DubButton />}
       <SleepTimerPopover compact={compact} />
       <Tooltip label={t("播放列表")} shortcut="Q">
         <button type="button" className={`icon-btn queue-toggle ${queueLen ? "has" : ""}`} aria-label={t("播放列表")} onClick={toggleQueueDrawer}>

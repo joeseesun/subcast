@@ -30,6 +30,7 @@ import { ReadingSettings, Seg } from "./ReadingSettings";
 import { LearnSettings } from "./LearnSettings";
 import { TtsSettings } from "./TtsSettings";
 import { DubSettings } from "./DubSettings";
+import { toggleLab, useLab } from "../lib/labs";
 import { SyncSettings } from "./SyncSettings";
 import { MobileAppCard } from "./MobileAppCard";
 import { DOWNLOAD_PAGE, checkForUpdate, hasUpdate, installUpdate, useUpdate } from "../lib/updater";
@@ -193,10 +194,15 @@ export function SettingsView() {
   type Section = "subtitles" | "asr" | "ai" | "tts" | "dub" | "learn" | "general" | "sync" | "advanced" | "about";
   // Old section names (links from elsewhere in the app) land in their new home.
   const LEGACY: Record<string, Section> = { overview: "subtitles", reading: "subtitles", asr: "asr", model: "ai", tts: "tts", dub: "dub", learn: "learn", general: "general", shortcuts: "general", storage: "general", sync: "sync", network: "advanced", agents: "advanced", advanced: "advanced", about: "about", subtitles: "subtitles", ai: "ai" };
-  const [section, setSection] = useState<Section>(LEGACY[settingsSection ?? "subtitles"] ?? "subtitles");
+  const dubLab = useLab("dub");
+  const resolveSection = (raw?: string | null): Section => {
+    const target = LEGACY[raw ?? "subtitles"] ?? "subtitles";
+    return target === "dub" && !dubLab ? "subtitles" : target;
+  };
+  const [section, setSection] = useState<Section>(() => resolveSection(settingsSection));
   // Asked for a section while the page is already open (a "去设置" link): go there.
   useEffect(() => {
-    if (settingsSection) setSection(LEGACY[settingsSection] ?? "subtitles");
+    if (settingsSection) setSection(resolveSection(settingsSection));
     if (settingsSection === "agents") window.setTimeout(() => document.getElementById("agent-connect")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     if (settingsSection === "network") window.setTimeout(() => document.getElementById("network")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     if (settingsSection === "sync") window.setTimeout(() => document.getElementById("sync-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
@@ -209,6 +215,9 @@ export function SettingsView() {
       window.setTimeout(() => document.getElementById("storage-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     }
   }, [settingsNonce]);
+  useEffect(() => {
+    if (!dubLab && section === "dub") setSection("subtitles");
+  }, [dubLab, section]);
   useEffect(() => () => stopSpeaking(), []);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [proxy, setProxy] = useState(settings.proxy);
@@ -231,7 +240,7 @@ export function SettingsView() {
     ["asr", tk("语音识别"), Mic],
     ["ai", tk("AI"), Sparkles],
     ["tts", tk("朗读"), Volume2],
-    ["dub", tk("AI 配音"), Languages],
+    ...(dubLab ? [["dub", tk("AI 配音"), Languages] as [Section, string, LucideIcon]] : []),
     ["learn", tk("学英语"), GraduationCap],
     ["general", tk("通用"), SlidersHorizontal, true],
     ["sync", tk("订阅同步"), Cloud],
@@ -314,7 +323,7 @@ export function SettingsView() {
           )}
           {section === "ai" && <ModelSettings ProviderEditor={ProviderEditor} />}
           {section === "tts" && <TtsSettings />}
-          {section === "dub" && <DubSettings />}
+          {section === "dub" && dubLab && <DubSettings />}
           {section === "general" && (
             <>
               <section className="setup-block">
@@ -769,13 +778,25 @@ function CliSettings() {
 
 function About() {
   const [version, setVersion] = useState("0.1.0");
-  const uiBuild = useStore((s) => s.uiBuild);
+  const { uiBuild, notify } = useStore(useShallow((s) => ({ uiBuild: s.uiBuild, notify: s.notify })));
+  const tapRef = useRef({ count: 0, at: 0 });
+  const onLogoTap = () => {
+    const now = Date.now();
+    const count = now - tapRef.current.at < 2000 ? tapRef.current.count + 1 : 1;
+    if (count >= 5) {
+      tapRef.current = { count: 0, at: 0 };
+      const on = toggleLab("dub");
+      notify(on ? t("已开启实验功能：AI 配音") : t("已关闭实验功能：AI 配音"));
+    } else {
+      tapRef.current = { count, at: now };
+    }
+  };
   useEffect(() => { getVersion().then(setVersion).catch(() => {}); }, []);
   const links: [string, string][] = [["qiaomu.ai", "https://qiaomu.ai"], [t("博客"), "https://blog.qiaomu.ai"], [t("乔木推荐"), "https://tuijian.qiaomu.ai"], ["X", "https://x.com/vista8"], ["GitHub", "https://github.com/joeseesun"]];
   return (
     <div className="about">
       <div className="about-top">
-        <img src={logoUrl} alt="" />
+        <img src={logoUrl} alt="" onClick={onLogoTap} />
         <div className="about-meta">
           <p className="about-name">SubCast <button type="button" className="about-ver about-ver-btn" title={t("查看更新日志")} onClick={() => useStore.getState().openChangelog()}>{t("版本 {version}", { version })}{uiBuild ? ` · ${t("界面更新 {n}", { n: uiBuild })}` : ""}</button></p>
           <p className="muted small">{t("海外好播客，配上中文字幕、精读与 AI 问答。")}</p>

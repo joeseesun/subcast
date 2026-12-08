@@ -2982,6 +2982,8 @@ const dict: Record<string, string> = {
   "贴合原句时长": "Match the original length",
   "每句配音和原句一样长，播放不卡顿。关闭则按自然语速说，长句会停下等它说完。": "Each dubbed line lasts as long as the original, so playback doesn't stall. Off: natural pace, and long lines pause the episode until they finish.",
   "{line} 是台词，{emo} 是表演提示，{dur} 是原句秒数，@音频1 是这句的原声。": "{line} is the line, {emo} the delivery note, {dur} the original length in seconds, @音频1 the sentence's original audio.",
+  "已开启实验功能：AI 配音": "Experimental feature enabled: AI Dubbing",
+  "已关闭实验功能：AI 配音": "Experimental feature disabled: AI Dubbing",
 };
 
 export default dict;
