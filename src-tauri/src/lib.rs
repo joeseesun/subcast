@@ -16,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use subcast_core::{
     agents, align, anki, asr, cloud, db, fastclip, feeds, import, llm, local_tts, offline, ops,
-    qiaomu, shadow, speech, sync, videoclip, CoreCtx, Episode, ProgressEvent, ProgressSink, Show,
+    qiaomu, shadow, dub, speech, sync, videoclip, CoreCtx, Episode, ProgressEvent, ProgressSink, Show,
     Transcript,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -462,6 +462,26 @@ async fn tts_speak(text: String, voice: String, resource: Option<String>) -> Res
         let wav = cloud::tts(&voice, resource.as_deref().unwrap_or(""), &text).await.map_err(e)?;
         Ok(base64::engine::general_purpose::STANDARD.encode(wav))
     }).await
+}
+
+/// AI 配音: one sentence re-voiced in Chinese by Seed-Audio (subcast_core::dub).
+#[tauri::command]
+async fn dub_line(state: State<'_, AppState>, req: dub::DubRequest) -> Res<dub::DubResult> {
+    guard::guarded(async move {
+        dub::line(&state.ctx, req).await.map_err(e)
+    }).await
+}
+
+#[tauri::command]
+async fn dub_test(state: State<'_, AppState>, model: Option<String>) -> Res<dub::DubResult> {
+    guard::guarded(async move {
+        dub::test(&state.ctx.data, model).await.map_err(e)
+    }).await
+}
+
+#[tauri::command(async)]
+fn clear_dub_cache(state: State<'_, AppState>) -> Res<()> {
+    dub::clear_cache(&state.ctx.data).map_err(e)
 }
 
 #[tauri::command]
@@ -1612,7 +1632,7 @@ pub fn run() {
             download_model, delete_model, aligner_status, aligner_ensure, get_blob, set_blob, get_settings, set_settings, set_api_key, has_api_key, llm_chat, translate_texts, shared_transcript, shared_exists, shared_guide, share_guide, shared_article, share_article, shared_chapters, share_chapters, asr_elsewhere, log_listen, listening_stats, rescan_models, youtube_subscriptions, youtube_subscriptions_from_cookies, extract_takeout_zip, open_privacy_settings, export_opml, local_agents, probe_agent, agent_models, warm_agent, share_translation, ui_ready, ui_check, refresh_config, youtube_stream, prepare_youtube, youtube_sign_in, youtube_signed_in, youtube_sign_out, network_check, youtube_tracks, use_youtube_track, youtube_channel_feed, qiaomu_detail, official_transcript_doc, preview_show, list_models, tts_speak, cached_show, save_image, learn_clip, save_text, export_pdf, export_anki, set_menu_labels,
             app_update_check, app_update_download, app_update_install,
             shadow_start, shadow_stop, shadow_clear, shadow_ready, shadow_hear, open_mic_settings,
-            download_episode, list_downloads, delete_download, clear_downloads, list_video_cache, cache_video, clear_video_cache, trim_video_cache, align_audio, save_time_map, list_audio_cache, audio_stream, local_media_url, youtube_audio_stream, share_polished, align_video, clear_audio_cache, storage_info, open_data_folder, reveal_download, clear_temp, full_notes, tts_synthesize, tts_system_voices, clear_tts_cache, local_tts_status, local_tts_install, local_tts_delete,
+            download_episode, list_downloads, delete_download, clear_downloads, list_video_cache, cache_video, clear_video_cache, trim_video_cache, align_audio, save_time_map, list_audio_cache, audio_stream, local_media_url, youtube_audio_stream, share_polished, align_video, clear_audio_cache, storage_info, open_data_folder, reveal_download, clear_temp, full_notes, tts_synthesize, dub_line, dub_test, clear_dub_cache, tts_system_voices, clear_tts_cache, local_tts_status, local_tts_install, local_tts_delete,
             video_clip_env, video_clip_warm, video_clip_prepare, video_clip_analyze, video_clip_render, retranscribe_clip, reveal_file,
             db_data_version, cli_status, cli_install, mcp_targets, mcp_connect, mcp_disconnect,
             sync_status, sync_webdav_test, sync_run,

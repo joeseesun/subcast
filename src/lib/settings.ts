@@ -48,6 +48,65 @@ export interface TtsService {
   sharedKeyHint?: string;
 }
 
+/** AI 配音 (Seed-Audio 1.5 on 火山方舟): re-voices a foreign episode in Chinese in each speaker's own voice. */
+export type DubStyle = "chat" | "host" | "story" | "calm";
+export type DubEmotion = "follow" | "subtle" | "vivid";
+export type DubNames = "zh" | "en";
+export interface DubConfig {
+  /** Model id or Ark endpoint id. */
+  model: string;
+  /** Rewrite the translation into spoken Chinese before voicing it (off: speak the subtitle translation as is). */
+  rewrite: boolean;
+  /** How the dub talks, how much feeling it carries, how it says names: the presets the prompt is built from. */
+  style: DubStyle;
+  emotion: DubEmotion;
+  names: DubNames;
+  /** Ask for the original sentence's length ({dur}), so the dub keeps pace and rarely holds the episode. */
+  fit: boolean;
+  /** On: `prompt` replaces the presets entirely. */
+  custom: boolean;
+  /** The user's own prompt for one sentence; {line} is the Chinese line, {emo} its delivery note, {dur} its length. */
+  prompt: string;
+  /** Sentences voiced at once (Ark allows 5 per account and model). */
+  jobs: number;
+}
+
+export const DUB_MODEL = "doubao-seed-audio-1-5-261128";
+// i18n-ignore-start (prompt pieces for the model)
+/** Fixed: one voice (the reference's), clean audio, the line and nothing else. Each call voices one sentence from that
+ *  sentence's own audio, so "one speaker" is per sentence: the episode keeps every speaker's voice. */
+const DUB_BASE = "只需要人声，无背景音乐、音效和环境声，开头结尾不留空白。"
+  + "全程只有一个人说话，音色严格使用 @音频1，保留原本的嗓音质感和音高，不要混入别人的声音。";
+const DUB_STYLE: Record<DubStyle, string> = {
+  chat: "像在录音棚里跟搭档聊天：口语化、松弛，有自然的轻重缓急、换气和停顿。",
+  host: "像专业主持人在节目里讲述：吐字清楚、节奏稳，有交流感，但不要播音腔。",
+  story: "像在给朋友讲一件有意思的事：有画面感，抑扬顿挫，该停就停。",
+  calm: "语气平和、放松，语速稍慢，像深夜电台。",
+};
+const DUB_EMOTION: Record<DubEmotion, string> = {
+  follow: "@音频1 是这句话的原声，跟着它的情绪和轻重走。这句的表演：{emo}。",
+  subtle: "情绪克制，点到为止，参考原声的情绪但收着说。这句的表演：{emo}。",
+  vivid: "情绪比原声更饱满、更有感染力。这句的表演：{emo}，可以演得更足。",
+};
+const DUB_NAMES: Record<DubNames, string> = {
+  zh: "人名和品牌按中文习惯读。",
+  en: "英文人名、品牌和术语用自然的英文发音读，不要中式音译。",
+};
+const DUB_TAIL = "不要朗读感，不要翻译腔，中文部分不要带外国口音。";
+const DUB_LINE = "只朗读引号内台词：“{line}”";
+/** Timestamps set the length: tested on overrunning lines (1.44× and 1.70× the original), they landed at 0.95× and
+ *  0.97× with every word kept, billed at the fitted length (speech_rate is billed before it speeds the audio up). */
+const DUB_FIT = "整段音频时长 {dur} 秒，台词从头说到尾、刚好说完，语速随之调整。只朗读引号内台词：[0.0s:{dur}s]“{line}”";
+// i18n-ignore-end
+/** The prompt for one sentence: the user's own, or the one the presets make. */
+export function dubPrompt(c: DubConfig): string {
+  // A custom prompt without {line} would never say the line: add the line the presets' way.
+  if (c.custom && c.prompt.trim()) return c.prompt.includes("{line}") ? c.prompt : c.prompt.trim() + DUB_LINE;
+  return DUB_BASE + (DUB_STYLE[c.style] ?? DUB_STYLE.chat) + (DUB_EMOTION[c.emotion] ?? DUB_EMOTION.follow)
+    + (DUB_NAMES[c.names] ?? DUB_NAMES.zh) + DUB_TAIL + (c.fit ? DUB_FIT : DUB_LINE);
+}
+export const DEFAULT_DUB: DubConfig = { model: DUB_MODEL, rewrite: true, style: "chat", emotion: "follow", names: "zh", fit: true, custom: false, prompt: "", jobs: 4 };
+
 export interface Settings {
   providers: Record<string, Provider>;
   /** Global default AI provider & optional model override; inherited by all tasks (including future features). */
@@ -142,6 +201,7 @@ export interface Settings {
   ttsServices: Record<string, TtsService>;
   /** Speech rate multiplier for TTS synthesis (0.75–1.5, default 1). */
   ttsRate: number;
+  dub: DubConfig;
   /** Legacy Doubao fields kept synced for older versions. */
   ttsVoice: string;
   ttsResource: string;
@@ -541,6 +601,7 @@ export const DEFAULTS: Settings = {
   ttsEngine: "system",
   ttsServices: Object.fromEntries(TTS_SERVICES.map((s) => [s.id, s])),
   ttsRate: 1,
+  dub: DEFAULT_DUB,
   ttsVoice: "zh_female_vv_uranus_bigtts",
   ttsResource: "seed-tts-2.0",
   chatModel: "",
@@ -655,6 +716,7 @@ export async function loadSettings(): Promise<Settings> {
     cloudAsr,
     ttsEngine,
     ttsServices,
+    dub: { ...DEFAULT_DUB, ...(raw.dub ?? {}) },
     sync,
     launchTips,
     introSeen,

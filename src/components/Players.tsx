@@ -11,6 +11,7 @@ import { useClipMark } from "../lib/clipMark";
 import { useYouTubeSignIn } from "./YouTubeAccount";
 import { BrowserAccess } from "./BrowserAccess";
 import { SleepTimerPopover } from "./SleepTimerPopover";
+import { DubButton } from "./DubButton";
 import { Popover } from "./Popover";
 import { Tooltip } from "./Tooltip";
 import { clock } from "../lib/format";
@@ -1910,6 +1911,7 @@ export function Controls({ compact = false, video = false, chapters }: { compact
       <span className="time">{length ? clock(length) : "--:--"}</span>
       <VolumeControl />
       <RateMenu rate={playbackRate} max={player?.maxRate} />
+      {!compact && <DubButton />}
       <SleepTimerPopover compact={compact} />
       <Tooltip label={t("播放列表")} shortcut="Q">
         <button type="button" className={`icon-btn queue-toggle ${queueLen ? "has" : ""}`} aria-label={t("播放列表")} onClick={toggleQueueDrawer}>

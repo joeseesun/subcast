@@ -39,6 +39,7 @@ import { Popover } from "./Popover";
 import { pauseRefine, resumeRefine, useRefine } from "../lib/refineJob";
 import { openVideoClipDialog } from "./VideoClipDialog";
 import { recordFeatureUsed } from "../lib/launchTips";
+import { useDubSays } from "../lib/dub";
 
 /** How a transcript was made, in words. A shared one ("shared:<how>") says so and how its uploader made it. */
 function sourceLabel(src: string): string {
@@ -375,6 +376,8 @@ export function TranscriptPanel({ ep }: { ep: Episode }) {
   const [canUpgrade, setCanUpgrade] = useState(false);
   const [retransOpen, setRetransOpen] = useState(false);
   const segments = transcript?.segments ?? NO_SEGMENTS;
+  // AI 配音 on: the Chinese line shows what the dub says.
+  const dubSays = useDubSays(ep.id);
   // Re-renders when the active line changes, not on every time update.
   const active = useStore((s) => (s.current?.id === ep.id ? activeIndex(segments, s.time) : -1));
   const isPlaying = useStore((s) => s.current?.id === ep.id && s.playing);
@@ -988,7 +991,7 @@ export function TranscriptPanel({ ep }: { ep: Episode }) {
               k={k}
               seg={segments[i]}
               voice={segments[i].speaker && segments[i].speaker !== segments[i - 1]?.speaker ? segments[i].speaker : undefined}
-              zh={translation?.items[i]}
+              zh={dubSays?.get(i) ?? translation?.items[i]}
               machine={wantsZh ? machineFor(machineZh, segments[i].text) : undefined}
               active={i === active}
               playingActive={i === active && isPlaying}

@@ -45,7 +45,7 @@ export function saveLocalCheckpoint(episodeId: string, time: number) {
   } catch { /* ignore storage quota */ }
 }
 
-export type SettingsSection = "subtitles" | "ai" | "general" | "sync" | "advanced" | "learn" | "about" | "model" | "asr" | "reading" | "tts" | "shortcuts" | "storage" | "agents" | "network";
+export type SettingsSection = "subtitles" | "ai" | "general" | "sync" | "advanced" | "learn" | "about" | "model" | "asr" | "reading" | "tts" | "dub" | "shortcuts" | "storage" | "agents" | "network";
 
 interface State {
   speaking: boolean;

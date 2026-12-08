@@ -10,6 +10,7 @@ pub mod curated_video;
 pub mod cloud;
 pub mod ctx;
 pub mod db;
+pub mod dub;
 pub mod edge_tts;
 pub mod fastclip;
 pub mod feeds;
