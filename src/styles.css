@@ -1539,7 +1539,7 @@ body.tape-seek .seek::-webkit-slider-thumb { border-radius: 3px; width: 12px; he
 .msg-act:hover { background: var(--soft); color: var(--text); }
 .msg-act.caret { min-width: 16px; padding: 0 2px; margin-left: -2px; }
 .msg-copy { position: relative; display: inline-flex; align-items: center; }
-.msg-menu { top: calc(100% + 2px); left: 0; min-width: 240px; }
+.msg-menu { min-width: 240px; }
 .msg-menu button span { white-space: nowrap; }
 .new-chat { gap: 4px; }
 .mp-pop.history { width: 300px; left: auto; right: -4px; }
@@ -1603,7 +1603,6 @@ body.tape-seek .seek::-webkit-slider-thumb { border-radius: 3px; width: 12px; he
 .poster-font.on { background: var(--soft); color: var(--text); font-weight: 600; }
 .pf-note { font-size: 11px; font-weight: 400; color: var(--muted); }
 @media (max-width: 760px) { .poster-layout { grid-template-columns: 1fr; } }
-.msg-menu { top: auto; bottom: calc(100% + 4px); z-index: 30; }
 
 /* Sticky date headers cover the page's top padding too, so rows don't show through the gap above them. */
 .ep-group-h { top: -12px; padding: 20px 12px 8px; margin-top: -12px; z-index: 3; box-shadow: 0 1px 0 var(--line); }
@@ -3850,7 +3849,7 @@ details.vclip-sec[open] > summary.vclip-sec-head .vclip-adv-end > .small { visib
   right: auto !important;
   bottom: auto !important;
   margin: 0 !important;
-  z-index: 205;
+  z-index: 205 !important;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
   overflow-y: auto;
