@@ -100,7 +100,8 @@
   - 替换：结果立即写入翻译记忆（`q: "refined"`、`v: PROMPT_VERSION`）。`items[]` 里的行在离开屏幕后才替换（不在显示中，且不在 2 秒内显示），并且只在该行仍是当初的草稿时替换。
   - 续跑：记忆里每个有草稿的行都有当前版本 refined 条目的场景算已完成。全期完成后再次 `shareTranslation`，共享库得到精修后的 `items`。
   - 已知缺口：`shareTranslation` 不带档位与提示词版本（要改 Rust 与服务端）；精修不改 cue 边界，中英联合切分（§8 第 4 步）未做。
-- **AI 配音**（`crates/subcast-core/src/dub.rs` + `src/lib/dubScript.ts` + `src/lib/dub.ts`）：用原主播的声音和语气把外语节目说成中文。
+- **AI 配音**（`crates/subcast-core/src/dub.rs` + `src/lib/dubScript.ts` + `src/lib/dub.ts` + `src/lib/labs.ts`）：用原主播的声音和语气把外语节目说成中文。
+  - 实验开关（`labs.ts`）：默认隐藏播放栏按钮与设置页入口（不影响正式发版）；在「设置 › 关于」2 秒内连点 SubCast 图标 5 次可本地开启/关闭（存 `localStorage`，关闭时自动停播配音）。
   - 模型：火山方舟 Seed-Audio 1.5（`/api/v3/contents/generations`，同步，文本 + 参考音频）。模型 ID 在「设置 › AI 配音」单独可改，可填接入点 ID。
   - Key：账户 `dub.ark`，没有时用 AI 里「豆包（火山方舟）」的 Key。豆包语音（openspeech）的 Key 在方舟无效。
   - 每句用这句自己的原声做 `@音频1`（`ops::learn_clip` 截取，补静音到 2 s，截到 29 s）。音色和语气逐句跟原句走，不做说话人分离。
