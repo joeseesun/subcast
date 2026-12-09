@@ -9,7 +9,15 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "i18n": "node scripts/i18n.mjs"
+    "i18n": "node scripts/i18n.mjs",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \"stylelint-rules/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"scripts/*.mjs\" \"*.{json,ts,mjs}\" \"stylelint-rules/*.mjs\"",
+    "lint": "eslint src scripts",
+    "tokens": "node scripts/design-tokens.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --passWithNoTests",
+    "test:rust": "cargo test --quiet --manifest-path src-tauri/Cargo.toml --lib",
+    "check": "npm run format:check && npm run lint && npm run tokens && npm run typecheck && node scripts/i18n-check.mjs && npm run test && node ../scripts/check-secrets.mjs && node scripts/check-rust.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

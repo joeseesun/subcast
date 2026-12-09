@@ -6,6 +6,8 @@ import { statSync, readFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { startServer, request, makeUpload, makeSegments, sha1, install } from './helpers.js';
 import { computeSketch, similarity } from '../src/textsim.js';
+import { readFileSync as readJson } from 'node:fs';
+const pkg = JSON.parse(readJson(new URL('../package.json', import.meta.url), 'utf8'));
 
 const ADMIN = 'test-admin-token';
 let srv;
@@ -16,10 +18,13 @@ const lookup = (keys, headers = {}) =>
   request(srv.port, 'GET', `/api/v1/transcripts?${keys.map((k) => `key=${encodeURIComponent(k)}`).join('&')}`, { headers });
 const report = (id, reason, installId = install()) =>
   request(srv.port, 'POST', `/api/v1/transcripts/${id}/report`, { json: { reason, install: installId } });
-const versionsFor = (key) => db.prepare(
-  `SELECT v.id, v.model, v.votes, v.score, v.tr_engine FROM versions v
+const versionsFor = (key) =>
+  db
+    .prepare(
+      `SELECT v.id, v.model, v.votes, v.score, v.tr_engine FROM versions v
    JOIN episode_keys k ON k.episode_id = v.episode_id WHERE k.key = ? ORDER BY v.score DESC`,
-).all(key);
+    )
+    .all(key);
 
 before(async () => {
   srv = await startServer({ ADMIN_TOKEN: ADMIN });
@@ -28,8 +33,11 @@ before(async () => {
 
 after(async () => {
   db.close();
-  const { code } = await srv.stop();
-  assert.equal(code, 0, 'graceful SIGTERM shutdown exits 0');
+  const { code, signal } = await srv.stop();
+  // Windows has no SIGTERM: kill() falls back to TerminateProcess, so there is no exit
+  // code to read and the signal is reported instead. POSIX must exit 0.
+  if (process.platform === 'win32') assert.ok(code === 0 || signal, 'server was stopped');
+  else assert.equal(code, 0, 'graceful SIGTERM shutdown exits 0');
 });
 
 describe('basics', () => {
@@ -37,7 +45,8 @@ describe('basics', () => {
     const r = await request(srv.port, 'GET', '/api/health');
     assert.equal(r.status, 200);
     assert.equal(r.json.ok, true);
-    assert.equal(r.json.version, '0.1.0');
+    // Read from package.json rather than pinned: a version bump must not fail the suite.
+    assert.equal(r.json.version, pkg.version);
     assert.equal(typeof r.json.transcripts, 'number');
   });
 
@@ -64,7 +73,10 @@ describe('basics', () => {
     assert.equal(r.headers['cache-control'], 'public, max-age=300');
     assert.ok(r.headers.etag);
     const t = r.json;
-    assert.deepEqual(Object.keys(t).sort(), ['audio', 'createdAt', 'id', 'language', 'model', 'score', 'segments', 'source', 'translation', 'versions'].sort());
+    assert.deepEqual(
+      Object.keys(t).sort(),
+      ['audio', 'createdAt', 'id', 'language', 'model', 'score', 'segments', 'source', 'translation', 'versions'].sort(),
+    );
     assert.equal(t.id, up.json.id);
     assert.equal(t.source, 'whisper');
     assert.equal(t.model, 'large-v3-turbo');
@@ -145,7 +157,12 @@ describe('episodes and versions', () => {
     const medium = await post(makeUpload({ keys, seed: 16, model: 'medium' }));
     assert.equal(medium.json.action, 'replaced_lowest');
     assert.equal(medium.json.rank, 3);
-    assert.deepEqual(versionsFor(keys[0]).map((v) => v.model).sort(), ['Qwen3-ASR-1.7B', 'large-v3', 'medium']);
+    assert.deepEqual(
+      versionsFor(keys[0])
+        .map((v) => v.model)
+        .sort(),
+      ['Qwen3-ASR-1.7B', 'large-v3', 'medium'],
+    );
     assert.equal((await lookup(keys)).json.id, qwen.json.id);
   });
 
@@ -260,7 +277,17 @@ describe('validation', () => {
   const ok = () => makeUpload({ keys: ['yt:validate001'], seed: 71 });
 
   test('bad keys', async () => {
-    for (const keys of [[], ['yt:short'], ['foo:bar'], [`guid:${'z'.repeat(40)}`], ['audio:abc'], ['qm:'], ['yt:a', 'yt:b', 'yt:c', 'yt:d', 'yt:e'], 'yt:dQw4w9WgXcQ', [42]]) {
+    for (const keys of [
+      [],
+      ['yt:short'],
+      ['foo:bar'],
+      [`guid:${'z'.repeat(40)}`],
+      ['audio:abc'],
+      ['qm:'],
+      ['yt:a', 'yt:b', 'yt:c', 'yt:d', 'yt:e'],
+      'yt:dQw4w9WgXcQ',
+      [42],
+    ]) {
       const r = await post({ ...ok(), keys });
       assert.equal(r.status, 400, `keys ${JSON.stringify(keys)}`);
       assert.equal(r.json.error, 'invalid_key');
@@ -280,24 +307,118 @@ describe('validation', () => {
 
   test('field rules', async () => {
     const cases = [
-      ['unknown top-level field', (b) => { b.extra = 1; }, 'unknown_field'],
-      ['unknown segment field', (b) => { b.segments[0].words = []; }, 'unknown_field'],
-      ['unknown client field', (b) => { b.client.ip = 'x'; }, 'unknown_field'],
-      ['end before start', (b) => { b.segments[1].end = b.segments[1].start - 1; }],
-      ['segments going backwards', (b) => { b.segments[5].start = 1; b.segments[5].end = 2; }],
-      ['negative start', (b) => { b.segments[0].start = -1; }],
-      ['non-finite end', (b) => { b.segments[0].end = '3'; }],
-      ['end far past duration', (b) => { b.segments.at(-1).end = 9999; }],
-      ['too long text', (b) => { b.segments[0].text = 'a'.repeat(2001); }],
-      ['empty segments', (b) => { b.segments = []; }],
-      ['too many segments', (b) => { b.segments = Array.from({ length: 30001 }, (_, i) => ({ start: i * 0.01, end: i * 0.01, text: 'x' })); }],
-      ['bad language', (b) => { b.language = 'english'; }],
-      ['zero duration', (b) => { b.duration = 0; }],
-      ['duration over 24h', (b) => { b.duration = 86400; }],
-      ['title too long', (b) => { b.title = 't'.repeat(301); }],
-      ['bad source', (b) => { b.source = 'official'; }],
-      ['missing install', (b) => { delete b.client.install; }],
-      ['bad translation engine', (b) => { b.translation = { lang: 'zh-CN', engine: 'deepl', items: b.segments.map(() => 'x') }; }],
+      [
+        'unknown top-level field',
+        (b) => {
+          b.extra = 1;
+        },
+        'unknown_field',
+      ],
+      [
+        'unknown segment field',
+        (b) => {
+          b.segments[0].words = [];
+        },
+        'unknown_field',
+      ],
+      [
+        'unknown client field',
+        (b) => {
+          b.client.ip = 'x';
+        },
+        'unknown_field',
+      ],
+      [
+        'end before start',
+        (b) => {
+          b.segments[1].end = b.segments[1].start - 1;
+        },
+      ],
+      [
+        'segments going backwards',
+        (b) => {
+          b.segments[5].start = 1;
+          b.segments[5].end = 2;
+        },
+      ],
+      [
+        'negative start',
+        (b) => {
+          b.segments[0].start = -1;
+        },
+      ],
+      [
+        'non-finite end',
+        (b) => {
+          b.segments[0].end = '3';
+        },
+      ],
+      [
+        'end far past duration',
+        (b) => {
+          b.segments.at(-1).end = 9999;
+        },
+      ],
+      [
+        'too long text',
+        (b) => {
+          b.segments[0].text = 'a'.repeat(2001);
+        },
+      ],
+      [
+        'empty segments',
+        (b) => {
+          b.segments = [];
+        },
+      ],
+      [
+        'too many segments',
+        (b) => {
+          b.segments = Array.from({ length: 30001 }, (_, i) => ({ start: i * 0.01, end: i * 0.01, text: 'x' }));
+        },
+      ],
+      [
+        'bad language',
+        (b) => {
+          b.language = 'english';
+        },
+      ],
+      [
+        'zero duration',
+        (b) => {
+          b.duration = 0;
+        },
+      ],
+      [
+        'duration over 24h',
+        (b) => {
+          b.duration = 86400;
+        },
+      ],
+      [
+        'title too long',
+        (b) => {
+          b.title = 't'.repeat(301);
+        },
+      ],
+      [
+        'bad source',
+        (b) => {
+          b.source = 'official';
+        },
+      ],
+      [
+        'missing install',
+        (b) => {
+          delete b.client.install;
+        },
+      ],
+      [
+        'bad translation engine',
+        (b) => {
+          b.translation = { lang: 'zh-CN', engine: 'deepl', items: b.segments.map(() => 'x') };
+        },
+      ],
     ];
     for (const [name, mutate, code = 'invalid_request'] of cases) {
       const b = ok();
@@ -318,9 +439,15 @@ describe('validation', () => {
     assert.equal(bad.json.error, 'invalid_json');
     const type = await request(srv.port, 'POST', path, { body: '{}', headers: { 'Content-Type': 'text/plain' } });
     assert.equal(type.status, 415);
-    const br = await request(srv.port, 'POST', path, { body: '{}', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'br' } });
+    const br = await request(srv.port, 'POST', path, {
+      body: '{}',
+      headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'br' },
+    });
     assert.equal(br.status, 415);
-    const notGzip = await request(srv.port, 'POST', path, { body: 'plain', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } });
+    const notGzip = await request(srv.port, 'POST', path, {
+      body: 'plain',
+      headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+    });
     assert.equal(notGzip.status, 400);
     assert.equal(notGzip.json.error, 'invalid_gzip');
     const method = await request(srv.port, 'PUT', path);
@@ -337,7 +464,8 @@ describe('validation', () => {
     const bomb = gzipSync(big);
     assert.ok(bomb.length < 100_000);
     const gz = await request(srv.port, 'POST', '/api/v1/transcripts', {
-      body: bomb, headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+      body: bomb,
+      headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
     });
     assert.equal(gz.status, 413);
     assert.equal((await request(srv.port, 'GET', '/api/health')).status, 200, 'server still healthy');
@@ -369,7 +497,11 @@ describe('transport', () => {
   test('CORS preflight and simple requests', async () => {
     for (const origin of ['http://localhost:14327', 'tauri://localhost', 'https://subcast.qiaomu.ai']) {
       const r = await request(srv.port, 'OPTIONS', '/api/v1/transcripts', {
-        headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type, content-encoding' },
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'content-type, content-encoding',
+        },
       });
       assert.equal(r.status, 204, origin);
       assert.equal(r.headers['access-control-allow-origin'], origin);
@@ -397,7 +529,8 @@ describe('transport', () => {
     assert.equal((await request(srv.port, 'GET', '/api/v1/stats', { headers: { Authorization: 'Bearer wrong' } })).status, 401);
     const stats = await request(srv.port, 'GET', '/api/v1/stats', { headers: { Authorization: `Bearer ${ADMIN}` } });
     assert.equal(stats.status, 200);
-    for (const k of ['episodes', 'keys', 'versions', 'reports', 'confirmations', 'bySource', 'dbBytes', 'uptimeSec']) assert.ok(k in stats.json, k);
+    for (const k of ['episodes', 'keys', 'versions', 'reports', 'confirmations', 'bySource', 'dbBytes', 'uptimeSec'])
+      assert.ok(k in stats.json, k);
 
     assert.equal((await request(srv.port, 'DELETE', `/api/v1/transcripts/${up.json.id}`)).status, 401);
     const del = await request(srv.port, 'DELETE', `/api/v1/transcripts/${up.json.id}`, { headers: { Authorization: `Bearer ${ADMIN}` } });
@@ -409,10 +542,13 @@ describe('transport', () => {
     const me = install();
     await post(makeUpload({ keys: ['yt:privacy0001'], seed: 95, installId: me }));
     const salt = statSync(join(srv.dataDir, 'salt'));
-    assert.equal(salt.mode & 0o777, 0o600);
+    // POSIX only: Windows has no file modes, and the salt is protected by the profile ACL there.
+    if (process.platform !== 'win32') assert.equal(salt.mode & 0o777, 0o600);
     const rows = db.prepare('SELECT install_hash FROM versions').all();
     assert.ok(rows.every((r) => /^[0-9a-f]{64}$/.test(r.install_hash) && r.install_hash !== me));
-    const dump = readFileSync(join(srv.dataDir, 'subcast.db')).toString('latin1') + readFileSync(join(srv.dataDir, 'subcast.db-wal')).toString('latin1');
+    const dump =
+      readFileSync(join(srv.dataDir, 'subcast.db')).toString('latin1') +
+      readFileSync(join(srv.dataDir, 'subcast.db-wal')).toString('latin1');
     assert.ok(!dump.includes(me) && !dump.includes('127.0.0.1'));
   });
 });
@@ -454,7 +590,13 @@ describe('rate limiting', () => {
     const logs = limited.logs();
     assert.match(logs, /GET \/api\/v1\/transcripts 429/);
     assert.ok(!logs.includes('203.0.113.9'));
-    assert.ok(!logs.includes('127.0.0.1:') || logs.split('\n').filter((l) => l.includes('127.0.0.1')).every((l) => l.includes('listening')));
+    assert.ok(
+      !logs.includes('127.0.0.1:') ||
+        logs
+          .split('\n')
+          .filter((l) => l.includes('127.0.0.1'))
+          .every((l) => l.includes('listening')),
+    );
     assert.ok(!logs.includes('rateLimit01'));
   });
 
@@ -487,7 +629,16 @@ describe('guides (导读)', () => {
   const guideText = `# 导读\n\n${'这期节目讨论了人工智能如何改变工作方式，嘉宾分享了很多具体的例子。'.repeat(8)}`;
   const putGuide = (json) => request(srv.port, 'POST', '/api/v1/guides', { json });
   const getGuide = (keys) => request(srv.port, 'GET', `/api/v1/guides?${keys.map((k) => `key=${encodeURIComponent(k)}`).join('&')}`);
-  const body = (over = {}) => ({ keys: ['yt:guideGuide1'], title: 'T', show: 'S', lang: 'zh', model: 'deepseek-v4', text: guideText, client: { app: 'subcast', version: '0.2.7', install: install() }, ...over });
+  const body = (over = {}) => ({
+    keys: ['yt:guideGuide1'],
+    title: 'T',
+    show: 'S',
+    lang: 'zh',
+    model: 'deepseek-v4',
+    text: guideText,
+    client: { app: 'subcast', version: '0.2.7', install: install() },
+    ...over,
+  });
 
   test('miss is 404; upload then lookup returns the text with line breaks kept', async () => {
     assert.equal((await getGuide(['yt:guideGuide1'])).status, 404);
@@ -518,9 +669,9 @@ describe('guides (导读)', () => {
 
 describe('audio identity and fingerprints', () => {
   const fpFor = (secs, seed = 1) => {
-    const n = Math.round(secs * 11025 / 1366);
+    const n = Math.round((secs * 11025) / 1366);
     const buf = Buffer.alloc(n * 4);
-    for (let i = 0; i < n; i++) buf.writeUInt32LE((Math.imul(i + seed, 2654435761) >>> 0), i * 4);
+    for (let i = 0; i < n; i++) buf.writeUInt32LE(Math.imul(i + seed, 2654435761) >>> 0, i * 4);
     return buf.toString('base64');
   };
   const audio = (secs = 600, extra = {}) => ({ bytes: 9_600_000, etag: '"abc"', secs, fpAlgo: 'chromaprint2', fp: fpFor(secs), ...extra });
@@ -535,7 +686,9 @@ describe('audio identity and fingerprints', () => {
     const fp = await request(srv.port, 'GET', `/api/v1/transcripts/${up.json.id}/fingerprint`);
     assert.equal(fp.status, 200, fp.text);
     assert.deepEqual(fp.json, { algo: 'chromaprint2', secs: 600, fp: fpFor(600) });
-    const again = await request(srv.port, 'GET', `/api/v1/transcripts/${up.json.id}/fingerprint`, { headers: { 'If-None-Match': fp.headers.etag } });
+    const again = await request(srv.port, 'GET', `/api/v1/transcripts/${up.json.id}/fingerprint`, {
+      headers: { 'If-None-Match': fp.headers.etag },
+    });
     assert.equal(again.status, 304);
   });
 
@@ -596,7 +749,10 @@ describe('schema migration', () => {
       PRAGMA user_version = 1;`);
     old.close();
     const store = new Store(dir);
-    const cols = store.db.prepare('PRAGMA table_info(versions)').all().map((c) => c.name);
+    const cols = store.db
+      .prepare('PRAGMA table_info(versions)')
+      .all()
+      .map((c) => c.name);
     for (const c of ['audio_bytes', 'audio_etag', 'audio_secs', 'fp_algo', 'fp']) assert.ok(cols.includes(c), c);
     assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 2);
     store.close();

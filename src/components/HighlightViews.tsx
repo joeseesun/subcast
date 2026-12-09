@@ -1,9 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, Check, Copy, Layers, Loader2, MoreHorizontal, Pause, Play, RefreshCw, Scissors, Sparkles, Square } from "lucide-react";
+import {
+  ArrowDownUp,
+  Check,
+  Copy,
+  Layers,
+  Loader2,
+  MoreHorizontal,
+  Pause,
+  Play,
+  RefreshCw,
+  Scissors,
+  Sparkles,
+  Square,
+} from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { api, errorText, type Episode, type Segment } from "../lib/api";
 import { clock } from "../lib/format";
-import { buildPlatformPost, clearHighlightsError, loadHighlights, montageClip, polishClipCopy, previewEpisodeRange, runHighlights, saveClipCopy, stopHighlights, useHighlights, type HighlightClip } from "../lib/highlights";
+import {
+  buildPlatformPost,
+  clearHighlightsError,
+  loadHighlights,
+  montageClip,
+  polishClipCopy,
+  previewEpisodeRange,
+  runHighlights,
+  saveClipCopy,
+  stopHighlights,
+  useHighlights,
+  type HighlightClip,
+} from "../lib/highlights";
 import { t, tk, useLang } from "../lib/i18n";
 import { useJobs } from "../lib/jobs";
 import { isZh, useZh } from "../lib/zh";
@@ -23,23 +48,28 @@ function HighlightQuote({ zh, orig }: { zh?: string; orig: string }) {
   );
 }
 
-const INTENT_SUGGESTIONS = [
-  tk("犀利观点与金句"),
-  tk("实战方法与具体案例"),
-  tk("争议判断与行业趋势"),
-];
+const INTENT_SUGGESTIONS = [tk("犀利观点与金句"), tk("实战方法与具体案例"), tk("争议判断与行业趋势")];
 
 /** Gets cutting ready for an episode with highlights: its video addresses are resolved in the background
  *  (~30 s the first time), and the best two clips are fetched with the exact range the clip window asks for
  *  (0.25 s before, 0.4 s after), so opening them plays the real cut at once. */
 export function useClipWarm(ep: Episode, segments: Segment[]) {
   const bundle = useHighlights((s) => s.bundles[ep.id]);
-  const topRanges = useMemo(() => [...(bundle?.clips ?? [])].sort((a, b) => b.score - a.score).slice(0, 2)
-    .map((c) => [Math.max(0, (segments[c.startIdx]?.start ?? c.start) - 0.25), (segments[c.endIdx]?.end ?? c.end) + 0.4] as [number, number]), [bundle, segments]);
+  const topRanges = useMemo(
+    () =>
+      [...(bundle?.clips ?? [])]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 2)
+        .map(
+          (c) =>
+            [Math.max(0, (segments[c.startIdx]?.start ?? c.start) - 0.25), (segments[c.endIdx]?.end ?? c.end) + 0.4] as [number, number],
+        ),
+    [bundle, segments],
+  );
   const key = topRanges.map((r) => r.join("-")).join("|");
   useEffect(() => {
     if (ep.videoId && bundle?.clips.length) void api.videoClipWarm(ep.videoId, topRanges).catch(() => {});
-  }, [ep.videoId, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ep.videoId, key]);
 }
 
 export function HighlightsPanel({
@@ -60,13 +90,15 @@ export function HighlightsPanel({
   const needsSetup = useHighlights((s) => !!s.needsSetup[ep.id]);
   const liveZh = useJobs((s) => s.translations[ep.id]?.items);
   const mergedZh = liveZh ?? zh;
-  const { notify, openSettings, isCurrent, playing, playTime } = useStore(useShallow((s) => ({
-    notify: s.notify,
-    openSettings: s.openSettings,
-    isCurrent: s.current?.id === ep.id,
-    playing: s.playing,
-    playTime: s.current?.id === ep.id ? Math.floor(s.time) : -1,
-  })));
+  const { notify, openSettings, isCurrent, playing, playTime } = useStore(
+    useShallow((s) => ({
+      notify: s.notify,
+      openSettings: s.openSettings,
+      isCurrent: s.current?.id === ep.id,
+      playing: s.playing,
+      playTime: s.current?.id === ep.id ? Math.floor(s.time) : -1,
+    })),
+  );
 
   const [intent, setIntent] = useState(bundle?.intent ?? "");
   const [sortBy, setSortBy] = useState<"score" | "time">("score");
@@ -110,7 +142,21 @@ export function HighlightsPanel({
         void saveClipCopy(ep.id, c.id, { shareCopy: res.shareCopy, articleCopy: res.articleCopy });
       }
       // The same short-video post the clip window shows (title, text, tags, source).
-      await navigator.clipboard.writeText(buildPlatformPost("short", { ep, title: c.title, coverHook: c.coverHook, coverSub: c.coverSub, shareCopy: share, tags: c.tags, segments, zh: mergedZh, startIdx: c.startIdx, endIdx: c.endIdx, clipStart: c.start }));
+      await navigator.clipboard.writeText(
+        buildPlatformPost("short", {
+          ep,
+          title: c.title,
+          coverHook: c.coverHook,
+          coverSub: c.coverSub,
+          shareCopy: share,
+          tags: c.tags,
+          segments,
+          zh: mergedZh,
+          startIdx: c.startIdx,
+          endIdx: c.endIdx,
+          clipStart: c.start,
+        }),
+      );
       setCopiedId(c.id);
       window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopiedId((cur) => (cur === c.id ? null : cur)), 1600);
@@ -180,23 +226,24 @@ export function HighlightsPanel({
               value={intent}
               onChange={(e) => setIntent(e.target.value)}
               placeholder={t("可选：想重点找哪类话题，例如「创业踩坑」")}
-              onKeyDown={(e) => { if (e.key === "Enter") startRun(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") startRun();
+              }}
             />
             <div className="hl-chips">
               {INTENT_SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`hl-chip ${intent === t(s) ? "on" : ""}`}
-                  onClick={() => setIntent(t(s))}
-                >{t(s)}</button>
+                <button key={s} type="button" className={`hl-chip ${intent === t(s) ? "on" : ""}`} onClick={() => setIntent(t(s))}>
+                  {t(s)}
+                </button>
               ))}
             </div>
           </div>
           {error && <p className="error-text">{error}</p>}
           <div className="row-actions center">
             {needsSetup && (
-              <button type="button" className="btn" onClick={() => openSettings("model")}>{t("去设置")}</button>
+              <button type="button" className="btn" onClick={() => openSettings("model")}>
+                {t("去设置")}
+              </button>
             )}
             <button type="button" className="btn primary" disabled={!segments.length} onClick={() => startRun()}>
               <Sparkles size={14} /> {t("提取高光片段")}
@@ -210,14 +257,25 @@ export function HighlightsPanel({
   return (
     <div className="hl-panel">
       <div className="hl-toolbar">
-        <span className="muted small hl-count">{t("共 {n} 段高光", { n: clips.length })}{bundle.intent ? ` · ${bundle.intent}` : ""}</span>
+        <span className="muted small hl-count">
+          {t("共 {n} 段高光", { n: clips.length })}
+          {bundle.intent ? ` · ${bundle.intent}` : ""}
+        </span>
         <span className="spacer" />
         {ep.videoId && clips.length > 1 && !picking && (
           <>
             <button type="button" className="link-btn" onClick={bestOf} title={t("把评分最高的几段按时间顺序剪成一条")}>
               <Sparkles size={12} /> {t("精华合集")}
             </button>
-            <button type="button" className="link-btn" onClick={() => { setPicking("batch"); setPicked([]); }} title={t("勾选几段，用同一套设置各导出一条")}>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setPicking("batch");
+                setPicked([]);
+              }}
+              title={t("勾选几段，用同一套设置各导出一条")}
+            >
               <Scissors size={12} /> {t("批量导出")}
             </button>
           </>
@@ -226,7 +284,10 @@ export function HighlightsPanel({
         <HighlightMore
           canPick={!!ep.videoId && clips.length > 1 && !picking}
           sortBy={sortBy}
-          onPick={() => { setPicking("montage"); setPicked([]); }}
+          onPick={() => {
+            setPicking("montage");
+            setPicked([]);
+          }}
           onSort={() => setSortBy(sortBy === "score" ? "time" : "score")}
           onReask={() => setReasking(!reasking)}
         />
@@ -238,9 +299,13 @@ export function HighlightsPanel({
             value={intent}
             onChange={(e) => setIntent(e.target.value)}
             placeholder={t("输入想找的话题方向（留空则全面挑选）")}
-            onKeyDown={(e) => { if (e.key === "Enter") startRun(); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") startRun();
+            }}
           />
-          <button type="button" className="btn primary sm" onClick={() => startRun()}>{t("重新提取")}</button>
+          <button type="button" className="btn primary sm" onClick={() => startRun()}>
+            {t("重新提取")}
+          </button>
         </div>
       )}
 
@@ -248,11 +313,24 @@ export function HighlightsPanel({
         <div className="hl-pickbar">
           <span className="small">
             {picking === "batch"
-              ? (picked.length ? t("已选 {n} 段，每段导出一条视频", { n: picked.length }) : t("勾选要导出的片段"))
-              : (picked.length ? t("已选 {n} 段，会按时间顺序拼成一条", { n: picked.length }) : t("勾选要拼在一起的片段"))}
+              ? picked.length
+                ? t("已选 {n} 段，每段导出一条视频", { n: picked.length })
+                : t("勾选要导出的片段")
+              : picked.length
+                ? t("已选 {n} 段，会按时间顺序拼成一条", { n: picked.length })
+                : t("勾选要拼在一起的片段")}
           </span>
           <span className="spacer" />
-          <button type="button" className="btn ghost sm" onClick={() => { setPicking(false); setPicked([]); }}>{t("取消")}</button>
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => {
+              setPicking(false);
+              setPicked([]);
+            }}
+          >
+            {t("取消")}
+          </button>
           {picking === "batch" ? (
             <button type="button" className="btn primary sm" disabled={picked.length < 2} onClick={() => openBatch(picked)}>
               <Scissors size={12} /> {t("设置并导出")}
@@ -275,42 +353,90 @@ export function HighlightsPanel({
           const isPlayingThis = isCurrent && playing && playTime >= Math.floor(c.start) && playTime <= Math.ceil(c.end);
           const isCopied = copiedId === c.id;
           return (
-            <article key={c.id} className={`hl-card${picking ? " picking" : ""}${picked.includes(c.id) ? " picked" : ""}${isPlayingThis ? " playing" : ""}`} onClick={picking ? () => togglePick(c.id) : undefined}>
+            <article
+              key={c.id}
+              className={`hl-card${picking ? " picking" : ""}${picked.includes(c.id) ? " picked" : ""}${isPlayingThis ? " playing" : ""}`}
+              onClick={picking ? () => togglePick(c.id) : undefined}
+            >
               <div className="hl-card-top">
-                {picking && <span className={`hl-check${picked.includes(c.id) ? " on" : ""}`}>{picked.includes(c.id) && <Check size={12} strokeWidth={3} />}</span>}
-                <span className="hl-score" title={t("传播潜力评分")}>✦ {c.score}</span>
-                <span className="num small muted">{clock(c.start)} – {clock(c.end)} · {durSec}s</span>
+                {picking && (
+                  <span className={`hl-check${picked.includes(c.id) ? " on" : ""}`}>
+                    {picked.includes(c.id) && <Check size={12} strokeWidth={3} />}
+                  </span>
+                )}
+                <span className="hl-score" title={t("传播潜力评分")}>
+                  ✦ {c.score}
+                </span>
+                <span className="num small muted">
+                  {clock(c.start)} – {clock(c.end)} · {durSec}s
+                </span>
               </div>
               <h4 className="hl-title">
-                <button type="button" className="hl-title-btn" title={t("在字幕里找到这一段")} onClick={(e) => { if (picking) return; e.stopPropagation(); onJumpToTranscript(c.startIdx, c.start); }}>{c.title}</button>
+                <button
+                  type="button"
+                  className="hl-title-btn"
+                  title={t("在字幕里找到这一段")}
+                  onClick={(e) => {
+                    if (picking) return;
+                    e.stopPropagation();
+                    onJumpToTranscript(c.startIdx, c.start);
+                  }}
+                >
+                  {c.title}
+                </button>
               </h4>
               {c.reason && <p className="hl-reason">{c.reason}</p>}
               <HighlightQuote zh={previewZh} orig={previewOrig} />
               {c.tags.length > 0 && (
                 <div className="hl-tags">
-                  {c.tags.map((tag) => <span key={tag} className="hl-tag">{tag}</span>)}
+                  {c.tags.map((tag) => (
+                    <span key={tag} className="hl-tag">
+                      {tag}
+                    </span>
+                  ))}
                 </div>
               )}
-              {!picking && <div className="hl-actions">
-                <button
-                  type="button"
-                  className={`btn ghost sm${isPlayingThis ? " on" : ""}`}
-                  onClick={() => {
-                    if (isPlayingThis) useStore.getState().player?.toggle();
-                    else previewEpisodeRange(ep, c.start, c.end);
-                  }}
-                >
-                  {isPlayingThis ? <><Pause size={12} fill="currentColor" /> {t("暂停")}</> : <><Play size={12} fill="currentColor" /> {t("试看")}</>}
-                </button>
-                {ep.videoId && (
-                  <button type="button" className="btn primary sm" onClick={() => openVideoClipDialog({ ep, segments, zh: mergedZh, clip: c })}>
-                    <Scissors size={12} /> {t("剪成视频")}
+              {!picking && (
+                <div className="hl-actions">
+                  <button
+                    type="button"
+                    className={`btn ghost sm${isPlayingThis ? " on" : ""}`}
+                    onClick={() => {
+                      if (isPlayingThis) useStore.getState().player?.toggle();
+                      else previewEpisodeRange(ep, c.start, c.end);
+                    }}
+                  >
+                    {isPlayingThis ? (
+                      <>
+                        <Pause size={12} fill="currentColor" /> {t("暂停")}
+                      </>
+                    ) : (
+                      <>
+                        <Play size={12} fill="currentColor" /> {t("试看")}
+                      </>
+                    )}
                   </button>
-                )}
-                <button type="button" className="btn ghost sm" disabled={copying === c.id} onClick={() => void copyShare(c)} title={t("复制 AI 写的发布文案")}>
-                  {copying === c.id ? <Loader2 size={12} className="spin" /> : isCopied ? <Check size={12} /> : <Copy size={12} />} {isCopied ? t("已复制") : t("复制文案")}
-                </button>
-              </div>}
+                  {ep.videoId && (
+                    <button
+                      type="button"
+                      className="btn primary sm"
+                      onClick={() => openVideoClipDialog({ ep, segments, zh: mergedZh, clip: c })}
+                    >
+                      <Scissors size={12} /> {t("剪成视频")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    disabled={copying === c.id}
+                    onClick={() => void copyShare(c)}
+                    title={t("复制 AI 写的发布文案")}
+                  >
+                    {copying === c.id ? <Loader2 size={12} className="spin" /> : isCopied ? <Check size={12} /> : <Copy size={12} />}{" "}
+                    {isCopied ? t("已复制") : t("复制文案")}
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}
@@ -320,15 +446,7 @@ export function HighlightsPanel({
 }
 
 /** Displays AI highlight markers along the episode progress bar. */
-export function SeekHighlights({
-  episodeId,
-  length,
-  onSeek,
-}: {
-  episodeId?: string;
-  length: number;
-  onSeek: (seconds: number) => void;
-}) {
+export function SeekHighlights({ episodeId, length, onSeek }: { episodeId?: string; length: number; onSeek: (seconds: number) => void }) {
   const clips = useHighlights((s) => (episodeId ? s.bundles[episodeId]?.clips : undefined));
   useEffect(() => {
     if (episodeId) void loadHighlights(episodeId);
@@ -347,7 +465,10 @@ export function SeekHighlights({
             className="seek-mark"
             style={{ left: `${left}%`, width: `${width}%` }}
             title={`${c.title} · ${clock(c.start)}`}
-            onClick={(e) => { e.stopPropagation(); onSeek(c.start); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSeek(c.start);
+            }}
           />
         );
       })}
@@ -356,24 +477,59 @@ export function SeekHighlights({
 }
 
 /** The highlights toolbar's less-used actions, behind "⋯". */
-function HighlightMore({ canPick, sortBy, onPick, onSort, onReask }: { canPick: boolean; sortBy: "score" | "time"; onPick: () => void; onSort: () => void; onReask: () => void }) {
+function HighlightMore({
+  canPick,
+  sortBy,
+  onPick,
+  onSort,
+  onReask,
+}: {
+  canPick: boolean;
+  sortBy: "score" | "time";
+  onPick: () => void;
+  onSort: () => void;
+  onReask: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
-  const pick = (f: () => void) => () => { setOpen(false); f(); };
+  const pick = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
   return (
     <div className="menu-wrap" ref={box}>
-      <button type="button" className="icon-btn sm" aria-haspopup="menu" aria-expanded={open} title={t("更多")} aria-label={t("更多")} onClick={() => setOpen(!open)}><MoreHorizontal size={15} /></button>
+      <button
+        type="button"
+        className="icon-btn sm"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={t("更多")}
+        aria-label={t("更多")}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreHorizontal size={15} />
+      </button>
       {open && (
         <div className="menu right" role="menu">
-          {canPick && <button role="menuitem" onClick={pick(onPick)}><Layers size={14} /> {t("自选拼接")}</button>}
-          <button role="menuitem" onClick={pick(onSort)}><ArrowDownUp size={14} /> {sortBy === "score" ? t("按时间顺序") : t("按传播度")}</button>
-          <button role="menuitem" onClick={pick(onReask)}><RefreshCw size={14} /> {t("换方向重选")}</button>
+          {canPick && (
+            <button role="menuitem" onClick={pick(onPick)}>
+              <Layers size={14} /> {t("自选拼接")}
+            </button>
+          )}
+          <button role="menuitem" onClick={pick(onSort)}>
+            <ArrowDownUp size={14} /> {sortBy === "score" ? t("按时间顺序") : t("按传播度")}
+          </button>
+          <button role="menuitem" onClick={pick(onReask)}>
+            <RefreshCw size={14} /> {t("换方向重选")}
+          </button>
         </div>
       )}
     </div>

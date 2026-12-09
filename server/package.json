@@ -13,6 +13,9 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.js",
     "bench": "node --disable-warning=ExperimentalWarning test/bench.js",
-    "backup": "node --disable-warning=ExperimentalWarning src/backup.js"
+    "backup": "node --disable-warning=ExperimentalWarning src/backup.js",
+    "format:check": "prettier --check \"src/*.js\" \"test/*.js\"",
+    "lint": "eslint src test",
+    "check": "npm run format:check && npm run lint && npm test && node ../../scripts/check-secrets.mjs"
   }
 }

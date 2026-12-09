@@ -104,8 +104,7 @@ AI 导读、问答和可选的字幕翻译，用你自己的模型服务。推�
 npm install
 npm run tauri dev                                  # 开发
 npm run tauri build                                # 打包当前平台
-npm run i18n -- --strict                           # 检查四种语言的词条
-cd src-tauri && cargo test                         # 单元测试
+npm run check                                      # 格式、lint、类型、词条、测试，一条命令
 cd src-tauri && cargo test -- --ignored --nocapture  # 访问真实服务的联网测试
 ```
 

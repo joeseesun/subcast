@@ -2,7 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronLeft, ChevronRight, Copy, FolderOpen, Image as ImageIcon, Loader2, Pause, Play, RotateCcw, Scissors, Volume2, VolumeX, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FolderOpen,
+  Image as ImageIcon,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  Scissors,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { api, errorText, rawErrorText, type Episode, type RenderVideoClipResult, type Segment, type VideoClipProgress } from "../lib/api";
@@ -13,7 +28,21 @@ import { kbd, t, tk, tr, tx, useLang } from "../lib/i18n";
 import { useJobs } from "../lib/jobs";
 import { showName } from "../lib/picks";
 import { aiLineBreaks, textsToBreak } from "../lib/clipLines";
-import { buildClipCues, canvasToPngBase64, clipGeometry, fromOldLayout, renderCueBand, renderStaticOverlay, type CardBg, type CardCrop, type ClipAspect, type ClipFit, type ClipLayout, type ClipVisualConfig, type SubStyleId } from "../lib/videoClipCanvas";
+import {
+  buildClipCues,
+  canvasToPngBase64,
+  clipGeometry,
+  fromOldLayout,
+  renderCueBand,
+  renderStaticOverlay,
+  type CardBg,
+  type CardCrop,
+  type ClipAspect,
+  type ClipFit,
+  type ClipLayout,
+  type ClipVisualConfig,
+  type SubStyleId,
+} from "../lib/videoClipCanvas";
 import { type CoverFontId } from "../lib/webfonts";
 import { renderCoverCanvas, subjectCenterX, type CoverAspect, type CoverTemplateId } from "../lib/videoCoverCanvas";
 import { type SubContent } from "../lib/subexport";
@@ -81,11 +110,19 @@ interface ClipPrefs {
 }
 
 function readPrefs(): ClipPrefs {
-  try { return JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}"); } catch { return {}; }
+  try {
+    return JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
 }
 
 function savePrefs(p: ClipPrefs) {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+  } catch {
+    /* private mode */
+  }
 }
 
 const SUB_STYLES: { id: SubStyleId; name: string; swatchBg: string; swatchFg: string }[] = [
@@ -181,7 +218,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
   const [cardBg, setCardBg] = useState<CardBg>(() => prefs.cardBg ?? "blur");
   const [cardCrop, setCardCrop] = useState<CardCrop>(() => prefs.cardCrop ?? "4:3");
   const [speed, setSpeed] = useState(() => prefs.speed ?? 1);
-  useEffect(() => { if (videoRef.current) videoRef.current.playbackRate = speed; }, [speed]);
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  }, [speed]);
   const [subScale, setSubScale] = useState(() => prefs.subScale ?? 1);
   // Quick cover overrides (the toolbar under the cover preview); empty = the style's own.
   const [coverAccent, setCoverAccent] = useState(() => prefs.coverAccent ?? "");
@@ -193,13 +232,14 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
   const [cropX, setCropXRaw] = useState(0.5);
   // Framing follows the speaker (found in the clip's best frame) until the user moves it.
   const cropTouched = useRef(false);
-  const setCropX = (v: number) => { cropTouched.current = true; setCropXRaw(v); };
+  const setCropX = (v: number) => {
+    cropTouched.current = true;
+    setCropXRaw(v);
+  };
   const [subStyle, setSubStyle] = useState<SubStyleId>(() => prefs.subStyle ?? "cinema");
-  const [subLang, setSubLang] = useState<SubContent>(() => (
-    initialForeign || liveZh?.some((x) => !!x?.trim()) || zh?.some((x) => !!x?.trim())
-      ? (prefs.subLang ?? "bilingual")
-      : "original"
-  ));
+  const [subLang, setSubLang] = useState<SubContent>(() =>
+    initialForeign || liveZh?.some((x) => !!x?.trim()) || zh?.some((x) => !!x?.trim()) ? (prefs.subLang ?? "bilingual") : "original",
+  );
   const [showTitle, setShowTitle] = useState(() => prefs.showTitle ?? true);
   const [showSource, setShowSource] = useState(() => prefs.showSource ?? true);
   const [title, setTitle] = useState(() => clip.title);
@@ -258,7 +298,10 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
   const [pvMuted, setPvMuted] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
   // The clip's preview is the one making sound: the episode player pauses while the window is open.
-  useEffect(() => { const st = useStore.getState(); if (st.playing) st.player?.toggle(); }, []);
+  useEffect(() => {
+    const st = useStore.getState();
+    if (st.playing) st.player?.toggle();
+  }, []);
   const [pvTime, setPvTime] = useState(0);
 
   useEffect(() => {
@@ -288,7 +331,32 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       loudness,
       smartFrame,
     });
-  }, [aspect, fit, cardCrop, speed, subScale, coverAccent, coverFont, coverScale, coverTracking, brandText, watermark, cardBg, subStyle, subLang, showTitle, showSource, coverTpl, coverMode, embedThumbnail, saveCoverSidecar, extraLandscapeCover, removePauses, loudness, smartFrame]);
+  }, [
+    aspect,
+    fit,
+    cardCrop,
+    speed,
+    subScale,
+    coverAccent,
+    coverFont,
+    coverScale,
+    coverTracking,
+    brandText,
+    watermark,
+    cardBg,
+    subStyle,
+    subLang,
+    showTitle,
+    showSource,
+    coverTpl,
+    coverMode,
+    embedThumbnail,
+    saveCoverSidecar,
+    extraLandscapeCover,
+    removePauses,
+    loudness,
+    smartFrame,
+  ]);
 
   useEffect(() => {
     if (!busyJob) return;
@@ -296,12 +364,19 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       if (e.payload.jobId !== busyJob.id) return;
       setBusyJob({ id: e.payload.jobId, stage: e.payload.stage, progress: e.payload.progress, message: e.payload.message });
     });
-    return () => { void un.then((f) => f()); };
+    return () => {
+      void un.then((f) => f());
+    };
   }, [busyJob?.id]);
 
   const activeJobId = useRef<string | null>(null);
   activeJobId.current = busyJob?.id ?? null;
-  useEffect(() => () => { if (activeJobId.current) void api.cancelJob(activeJobId.current); }, []);
+  useEffect(
+    () => () => {
+      if (activeJobId.current) void api.cancelJob(activeJobId.current);
+    },
+    [],
+  );
 
   // The stretches this clip is cut from: one, or a montage's several (in order, their gaps left out).
   const montage = (clip.parts?.length ?? 0) > 1;
@@ -325,18 +400,25 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     const p = parts.find((x) => segIdx >= x.startIdx && segIdx <= x.endIdx) ?? parts[0];
     return Math.max(0, p.offset + at - p.a);
   };
-  const clipLineIdx = useMemo(() => parts.flatMap((p) => Array.from({ length: p.endIdx - p.startIdx + 1 }, (_, k) => p.startIdx + k)), [parts]);
+  const clipLineIdx = useMemo(
+    () => parts.flatMap((p) => Array.from({ length: p.endIdx - p.startIdx + 1 }, (_, k) => p.startIdx + k)),
+    [parts],
+  );
 
   const effectiveSegments = useMemo(
     () => segments.map((s, i) => (origEdits[i] !== undefined ? { ...s, text: origEdits[i] } : s)),
     [segments, origEdits],
   );
   const effectiveZh = useMemo(
-    () => segments.map((_, i) => (zhEdits[i] !== undefined ? zhEdits[i] : liveZh?.[i] ?? zh?.[i] ?? autoZh[i] ?? null)),
+    () => segments.map((_, i) => (zhEdits[i] !== undefined ? zhEdits[i] : (liveZh?.[i] ?? zh?.[i] ?? autoZh[i] ?? null))),
     [segments, liveZh, zh, zhEdits, autoZh],
   );
   const isForeignClip = useMemo(
-    () => clipLineIdx.some((i) => { const text = effectiveSegments[i]?.text?.trim(); return !!text && !isZh(text); }),
+    () =>
+      clipLineIdx.some((i) => {
+        const text = effectiveSegments[i]?.text?.trim();
+        return !!text && !isZh(text);
+      }),
     [clipLineIdx, effectiveSegments],
   );
   const hasZh = useMemo(
@@ -354,25 +436,36 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     let live = true;
     setTranslatingClip(true);
     const texts = missing.map((i) => effectiveSegments[i].text.trim());
-    void api.translateTexts(texts, zhTarget).then((out) => {
-      if (!live) return;
-      setAutoZh((prev) => {
-        const next = { ...prev };
-        missing.forEach((idx, k) => { if (out[k]?.trim()) next[idx] = out[k].trim(); });
-        return next;
+    void api
+      .translateTexts(texts, zhTarget)
+      .then((out) => {
+        if (!live) return;
+        setAutoZh((prev) => {
+          const next = { ...prev };
+          missing.forEach((idx, k) => {
+            if (out[k]?.trim()) next[idx] = out[k].trim();
+          });
+          return next;
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setTranslatingClip(false);
       });
-    }).catch(() => {}).finally(() => {
-      if (live) setTranslatingClip(false);
-    });
-    return () => { live = false; };
-  }, [clipLineIdx, zhTarget, effectiveSegments, liveZh, zh]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      live = false;
+    };
+  }, [clipLineIdx, zhTarget, effectiveSegments, liveZh, zh]);
 
   // A filled frame crops the source's own subtitles off the sides, so ours go on there.
   // For foreign/English clips in card layout, our bilingual/Chinese subtitles sit cleanly under the video, so keep them on by default.
   const addSubs = addSubsPick ?? (isForeignClip && fit === "card" ? true : !(prepared?.hasBurnedSubtitles && fit === "card"));
   // Short subtitle lines: split here at once, then the model's punctuated breaks replace them when they arrive.
   // The picture's size is known once the stretch is fetched; YouTube is 16:9 until then.
-  const geo = useMemo(() => clipGeometry(aspect, fit, prepared?.width || 1920, prepared?.height || 1080, cardCrop, addSubs), [aspect, fit, cardCrop, prepared?.width, prepared?.height, addSubs]);
+  const geo = useMemo(
+    () => clipGeometry(aspect, fit, prepared?.width || 1920, prepared?.height || 1080, cardCrop, addSubs),
+    [aspect, fit, cardCrop, prepared?.width, prepared?.height, addSubs],
+  );
   // "画面放法" only matters when the frame's shape differs from the picture's.
   const fitShown = aspect !== "source" && Math.abs(geo.W / geo.H - (prepared?.width || 1920) / (prepared?.height || 1080)) > 0.03;
   const activePreset = matchPreset({ aspect, fit, cardCrop, coverMode, removePauses }, fitShown, geo.fit === "card");
@@ -388,45 +481,67 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     const src = prepared?.frames[prepared.bestFrame];
     if (!src || cropTouched.current) return;
     const img = new Image();
-    img.onload = () => { if (!cropTouched.current) setCropXRaw(subjectCenterX(img, prepared?.hasBurnedSubtitles ? 0.2 : 0)); };
+    img.onload = () => {
+      if (!cropTouched.current) setCropXRaw(subjectCenterX(img, prepared?.hasBurnedSubtitles ? 0.2 : 0));
+    };
     img.src = src;
-  }, [prepared?.frames, prepared?.bestFrame]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prepared?.frames, prepared?.bestFrame]);
   const maxCjk = geo.W > geo.H ? 18 : 14;
   const [lineBreaks, setLineBreaks] = useState<Record<number, string[]>>({});
-  useEffect(() => { setLineBreaks({}); }, [maxCjk, subLang]);
+  useEffect(() => {
+    setLineBreaks({});
+  }, [maxCjk, subLang]);
   useEffect(() => {
     if (!addSubs) return;
-    const texts = parts.flatMap((p) => textsToBreak(effectiveSegments, effectiveZh, p.startIdx, p.endIdx, subLang)).filter((x) => !lineBreaks[x.i]);
+    const texts = parts
+      .flatMap((p) => textsToBreak(effectiveSegments, effectiveZh, p.startIdx, p.endIdx, subLang))
+      .filter((x) => !lineBreaks[x.i]);
     if (!texts.length) return;
     const ctl = new AbortController();
     const timer = window.setTimeout(() => {
-      void aiLineBreaks(texts, maxCjk, ctl.signal).then((r) => { if (!ctl.signal.aborted && Object.keys(r).length) setLineBreaks((p) => ({ ...p, ...r })); }).catch(() => {});
+      void aiLineBreaks(texts, maxCjk, ctl.signal)
+        .then((r) => {
+          if (!ctl.signal.aborted && Object.keys(r).length) setLineBreaks((p) => ({ ...p, ...r }));
+        })
+        .catch(() => {});
     }, 400);
-    return () => { window.clearTimeout(timer); ctl.abort(); };
-  }, [addSubs, rangesKey, subLang, maxCjk, effectiveSegments, effectiveZh]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      window.clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [addSubs, rangesKey, subLang, maxCjk, effectiveSegments, effectiveZh]);
   // Every part's cues, moved to where that part plays in the clip.
-  const buildAllCues = () => parts.flatMap((p) => buildClipCues(effectiveSegments, effectiveZh, p.startIdx, p.endIdx, p.a, p.b, subLang, lineBreaks, maxCjk)
-    .map((c) => ({ ...c, start: c.start + p.offset, end: c.end + p.offset })));
+  const buildAllCues = () =>
+    parts.flatMap((p) =>
+      buildClipCues(effectiveSegments, effectiveZh, p.startIdx, p.endIdx, p.a, p.b, subLang, lineBreaks, maxCjk).map((c) => ({
+        ...c,
+        start: c.start + p.offset,
+        end: c.end + p.offset,
+      })),
+    );
   const cues = useMemo(
     () => (addSubs ? buildAllCues() : []),
-    [addSubs, effectiveSegments, effectiveZh, rangesKey, subLang, lineBreaks, maxCjk], // eslint-disable-line react-hooks/exhaustive-deps
+    [addSubs, effectiveSegments, effectiveZh, rangesKey, subLang, lineBreaks, maxCjk],
   );
 
-  const visualConfig: ClipVisualConfig = useMemo(() => ({
-    geo,
-    cardBg,
-    subStyle,
-    subLang,
-    showTitle,
-    title,
-    showSource,
-    showName: showDisplay,
-    episodeTitle: ep.title,
-    brandText,
-    watermark,
-    liftForBurnedSub: liftBurned,
-    subScale,
-  }), [geo, cardBg, subStyle, subLang, showTitle, title, showSource, showDisplay, ep.title, brandText, watermark, liftBurned, subScale]);
+  const visualConfig: ClipVisualConfig = useMemo(
+    () => ({
+      geo,
+      cardBg,
+      subStyle,
+      subLang,
+      showTitle,
+      title,
+      showSource,
+      showName: showDisplay,
+      episodeTitle: ep.title,
+      brandText,
+      watermark,
+      liftForBurnedSub: liftBurned,
+      subScale,
+    }),
+    [geo, cardBg, subStyle, subLang, showTitle, title, showSource, showDisplay, ep.title, brandText, watermark, liftBurned, subScale],
+  );
 
   const staticOverlayUrl = useMemo(() => {
     const c = renderStaticOverlay(visualConfig);
@@ -441,7 +556,7 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     const seg = effectiveSegments[activePreviewIdx];
     const relMid = seg ? toClipTime(activePreviewIdx, (seg.start + seg.end) / 2) : 0;
     return cues.find((c) => relMid >= c.start && relMid <= c.end) ?? cues[0];
-  }, [cues, prepared, rangesKey, pvTime, effectiveSegments, activePreviewIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cues, prepared, rangesKey, pvTime, effectiveSegments, activePreviewIdx]);
 
   const cueBandPreview = useMemo(() => {
     if (!currentCue) return null;
@@ -464,11 +579,16 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
   // Only where the crop has room to move (a 16:9 picture filling 16:9 has none).
   const canPan = cropping && panRoom(cropBoxW, cropBoxH, prepared?.width || 1920, prepared?.height || 1080) > 1;
   const following = smartFrame && canPan && !!track;
-  const viewCropX = following && prepared ? centreShare(trackAt(track!, pvTime), cropBoxW, cropBoxH, prepared.width || 1920, prepared.height || 1080) : cropX;
+  const viewCropX =
+    following && prepared
+      ? centreShare(trackAt(track!, pvTime), cropBoxW, cropBoxH, prepared.width || 1920, prepared.height || 1080)
+      : cropX;
   const preparedValidRef = useRef(preparedValid);
   preparedValidRef.current = preparedValid;
   // A new range is being fetched: the old clip holds still under the progress instead of playing on.
-  useEffect(() => { if (!preparedValid) videoRef.current?.pause(); }, [preparedValid]);
+  useEffect(() => {
+    if (!preparedValid) videoRef.current?.pause();
+  }, [preparedValid]);
   // Pauses to cut (raw clip time) and the clip's length once they're gone.
   const pauses = useMemo(
     () => (removePauses && preparedValid && prepared ? pauseCuts(prepared.silences, prepared.duration) : null),
@@ -477,8 +597,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
   const cutsNow = pauses?.cuts ?? NO_CUTS;
   const keptDur = pauses && prepared ? prepared.duration - pauses.saved : clipDur;
   const activeFrameIdx = selectedFrame != null && prepared?.frames[selectedFrame] ? selectedFrame : (prepared?.bestFrame ?? 0);
-  const activeCoverBackdrop = (prepared?.frames[activeFrameIdx]) || posterBackdrop || null;
-  const videoCoverAspect: CoverAspect = geo.W > geo.H ? "16:9" : aspect === "9:16" || (aspect === "source" && geo.H / geo.W > 1.5) ? "9:16" : aspect === "1:1" ? "1:1" : "3:4";
+  const activeCoverBackdrop = prepared?.frames[activeFrameIdx] || posterBackdrop || null;
+  const videoCoverAspect: CoverAspect =
+    geo.W > geo.H ? "16:9" : aspect === "9:16" || (aspect === "source" && geo.H / geo.W > 1.5) ? "9:16" : aspect === "1:1" ? "1:1" : "3:4";
   const effectiveCoverAspect: CoverAspect = coverAspectPv === "auto" ? videoCoverAspect : coverAspectPv;
 
   useEffect(() => {
@@ -492,12 +613,33 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       showName: showDisplay,
       durationSec: keptDur / speed,
       backdropUrl: activeCoverBackdrop,
-      brand: brandText, ...coverStyle, cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
-    }).then((c) => {
-      if (live) setCoverPreviewUrl(c.toDataURL("image/png"));
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [coverTpl, effectiveCoverAspect, coverHook, coverSub, coverKicker, showDisplay, keptDur, speed, activeCoverBackdrop, brandText, coverAccent, coverFont, coverScale, coverTracking]);
+      brand: brandText,
+      ...coverStyle,
+      cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
+    })
+      .then((c) => {
+        if (live) setCoverPreviewUrl(c.toDataURL("image/png"));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [
+    coverTpl,
+    effectiveCoverAspect,
+    coverHook,
+    coverSub,
+    coverKicker,
+    showDisplay,
+    keptDur,
+    speed,
+    activeCoverBackdrop,
+    brandText,
+    coverAccent,
+    coverFont,
+    coverScale,
+    coverTracking,
+  ]);
 
   // Real previews of every style with this clip's words and picture (only while the cover tab is open).
   const [tplThumbs, setTplThumbs] = useState<Partial<Record<CoverTemplateId, string>>>({});
@@ -506,34 +648,65 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     let live = true;
     const timer = window.setTimeout(async () => {
       for (const tpl of COVER_TEMPLATES) {
-        const c = await renderCoverCanvas({ template: tpl.id, aspect: "3:4", hookTitle: coverHook, subTitle: "", kicker: coverKicker, showName: showDisplay, durationSec: 0, backdropUrl: activeCoverBackdrop, brand: brandText, ...coverStyle, cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0 });
+        const c = await renderCoverCanvas({
+          template: tpl.id,
+          aspect: "3:4",
+          hookTitle: coverHook,
+          subTitle: "",
+          kicker: coverKicker,
+          showName: showDisplay,
+          durationSec: 0,
+          backdropUrl: activeCoverBackdrop,
+          brand: brandText,
+          ...coverStyle,
+          cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
+        });
         if (!live) return;
         const small = document.createElement("canvas");
-        small.width = 180; small.height = 240;
+        small.width = 180;
+        small.height = 240;
         small.getContext("2d")!.drawImage(c, 0, 0, 180, 240);
         const url = small.toDataURL("image/jpeg", 0.82);
         setTplThumbs((p) => ({ ...p, [tpl.id]: url }));
       }
     }, 350);
-    return () => { live = false; window.clearTimeout(timer); };
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
   }, [sideTab, coverHook, coverKicker, showDisplay, activeCoverBackdrop, brandText, coverAccent, coverFont, coverScale, coverTracking]);
 
   const generatedPost = useMemo(
-    () => buildPlatformPost(postPlatform, {
+    () =>
+      buildPlatformPost(postPlatform, {
+        ep,
+        title,
+        coverHook,
+        coverSub,
+        shareCopy,
+        articleCopy,
+        tags: clip.tags,
+        segments: effectiveSegments,
+        zh: effectiveZh,
+        startIdx,
+        endIdx,
+        clipStart,
+      }),
+    [
+      postPlatform,
       ep,
       title,
       coverHook,
       coverSub,
       shareCopy,
       articleCopy,
-      tags: clip.tags,
-      segments: effectiveSegments,
-      zh: effectiveZh,
+      clip.tags,
+      effectiveSegments,
+      effectiveZh,
       startIdx,
       endIdx,
       clipStart,
-    }),
-    [postPlatform, ep, title, coverHook, coverSub, shareCopy, articleCopy, clip.tags, effectiveSegments, effectiveZh, startIdx, endIdx, clipStart],
+    ],
   );
   const currentPostText = postEdits[postPlatform] ?? generatedPost;
 
@@ -545,13 +718,22 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
 
   const ensurePrepared = async (): Promise<PreparedState | null> => {
     if (preparedValid && prepared) return prepared;
-    if (!ep.videoId) { setError(t("当前单集没有可用视频源")); return null; }
+    if (!ep.videoId) {
+      setError(t("当前单集没有可用视频源"));
+      return null;
+    }
     const jobId = `vclip-prep-${Date.now()}`;
     setError(null);
     setNeedsSetup(false);
     setBusyJob({ id: jobId, stage: "download", progress: 0.06, message: t("正在获取这一段原视频…") });
     try {
-      const res = await api.videoClipPrepare(jobId, ep.videoId, clipStart, clipEnd, montage ? parts.map((p) => [p.a, p.b] as [number, number]) : undefined);
+      const res = await api.videoClipPrepare(
+        jobId,
+        ep.videoId,
+        clipStart,
+        clipEnd,
+        montage ? parts.map((p) => [p.a, p.b] as [number, number]) : undefined,
+      );
       const next: PreparedState = {
         key: rangesKey,
         path: res.path,
@@ -577,15 +759,20 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     } finally {
       setBusyJob(null);
     }
-  };  // The stretch starts downloading as soon as the dialog opens (and after the range changes): preview, cover
+  }; // The stretch starts downloading as soon as the dialog opens (and after the range changes): preview, cover
   // frames and export are ready by the time they're asked for.
   const autoPrepared = useRef("");
   useEffect(() => {
     if (!ep.videoId || preparedValid || busyJob || autoPrepared.current === rangesKey) return;
-    const timer = window.setTimeout(() => { autoPrepared.current = rangesKey; void ensurePrepared(); }, prepared ? 900 : 150);
+    const timer = window.setTimeout(
+      () => {
+        autoPrepared.current = rangesKey;
+        void ensurePrepared();
+      },
+      prepared ? 900 : 150,
+    );
     return () => window.clearTimeout(timer);
-  }, [rangesKey, preparedValid, !!busyJob]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  }, [rangesKey, preparedValid, !!busyJob]);
 
   /** `fill`: only the copy that's missing (opening a highlight that came without it), quietly.
    *  `again`: a new take on the post (title and text) that differs from the one shown; the cover stays. */
@@ -595,7 +782,15 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     setError(null);
     setNeedsSetup(false);
     try {
-      const res = await polishClipCopy({ ep, segments: effectiveSegments, zh: effectiveZh, startIdx, endIdx, ranges: montage ? parts : undefined, previous: again ? currentPostText : undefined });
+      const res = await polishClipCopy({
+        ep,
+        segments: effectiveSegments,
+        zh: effectiveZh,
+        startIdx,
+        endIdx,
+        ranges: montage ? parts : undefined,
+        previous: again ? currentPostText : undefined,
+      });
       // A clip that came without title or cover lines (a montage, a hand-picked stretch) takes the model's.
       if (again) setTitle(res.title);
       else if (!fill || !clip.coverHook) {
@@ -614,14 +809,13 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     } finally {
       setPolishing(false);
     }
-  };  // A highlight picked by the model arrives with its title and cover lines only; the posts are written on open.
+  }; // A highlight picked by the model arrives with its title and cover lines only; the posts are written on open.
   const autoFilled = useRef(false);
   useEffect(() => {
     if (autoFilled.current || clip.articleCopy) return;
     autoFilled.current = true;
     void runAiPolish(true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
+  }, []);
 
   const copyCoverImage = async (aspectOverride?: CoverAspect) => {
     try {
@@ -634,7 +828,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
         showName: showDisplay,
         durationSec: keptDur / speed,
         backdropUrl: activeCoverBackdrop,
-      brand: brandText, ...coverStyle, cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
+        brand: brandText,
+        ...coverStyle,
+        cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
       });
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
       if (!blob) throw new Error("blob");
@@ -658,9 +854,14 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
         showName: showDisplay,
         durationSec: keptDur / speed,
         backdropUrl: activeCoverBackdrop,
-      brand: brandText, ...coverStyle, cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
+        brand: brandText,
+        ...coverStyle,
+        cropBottom: prepared?.hasBurnedSubtitles ? 0.2 : 0,
       });
-      const safeTitle = (title.trim() || ep.title).replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim().slice(0, 50);
+      const safeTitle = (title.trim() || ep.title)
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+        .trim()
+        .slice(0, 50);
       const name = `${safeTitle || t("SubCast 切片")}-${t("封面")}-${targetAspect.replace(":", "x")}`;
       const p = await api.saveImage(name, c.toDataURL("image/png"));
       notify(t("封面已保存到 {path}", { path: p.replace(DOWNLOADS_DIR, tx("folder", "下载") + "/") }));
@@ -677,7 +878,10 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     setNeedsSetup(false);
 
     let customPath: string | null = null;
-    const safeTitle = (title.trim() || ep.title).replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim().slice(0, 60);
+    const safeTitle = (title.trim() || ep.title)
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .trim()
+      .slice(0, 60);
     const defaultName = `${safeTitle || t("SubCast 切片")} (${clock(clipStart).replace(/:/g, "-")})`;
     if (askPath) {
       customPath = await saveDialog({
@@ -705,27 +909,46 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
         if (missing.length) {
           setBusyJob({ id: jobId, stage: "render", progress: 0.04, message: t("正在补充中文字幕翻译…") });
           try {
-            const out = await api.translateTexts(missing.map((i) => effectiveSegments[i].text.trim()), zhTarget);
+            const out = await api.translateTexts(
+              missing.map((i) => effectiveSegments[i].text.trim()),
+              zhTarget,
+            );
             const nextZh = [...exportZh];
             const patch: Record<number, string> = {};
             missing.forEach((idx, k) => {
               const translated = out[k]?.trim();
-              if (translated) { nextZh[idx] = translated; patch[idx] = translated; }
+              if (translated) {
+                nextZh[idx] = translated;
+                patch[idx] = translated;
+              }
             });
             exportZh = nextZh;
             if (Object.keys(patch).length) setAutoZh((prev) => ({ ...prev, ...patch }));
-          } catch { /* fall back to whatever is available */ }
+          } catch {
+            /* fall back to whatever is available */
+          }
         }
       }
-      const staticCanvas = renderStaticOverlay({ ...visualConfig, geo: clipGeometry(aspect, fit, prep.width || 1920, prep.height || 1080, cardCrop, subsOn) });
+      const staticCanvas = renderStaticOverlay({
+        ...visualConfig,
+        geo: clipGeometry(aspect, fit, prep.width || 1920, prep.height || 1080, cardCrop, subsOn),
+      });
       const staticOverlayPng = staticCanvas ? canvasToPngBase64(staticCanvas) : null;
       // Decided again from what preparing found: an export started before any preview still skips doubled subtitles.
       const exportCues = subsOn
-        ? parts.flatMap((p) => buildClipCues(effectiveSegments, exportZh, p.startIdx, p.endIdx, p.a, p.b, subLang, lineBreaks, maxCjk)
-            .map((c) => ({ ...c, start: c.start + p.offset, end: c.end + p.offset })))
+        ? parts.flatMap((p) =>
+            buildClipCues(effectiveSegments, exportZh, p.startIdx, p.endIdx, p.a, p.b, subLang, lineBreaks, maxCjk).map((c) => ({
+              ...c,
+              start: c.start + p.offset,
+              end: c.end + p.offset,
+            })),
+          )
         : [];
       // The fetched picture's real size decides the layout (an export can start before any preview).
-      const exportConfig: ClipVisualConfig = { ...visualConfig, geo: clipGeometry(aspect, fit, prep.width || 1920, prep.height || 1080, cardCrop, subsOn) };
+      const exportConfig: ClipVisualConfig = {
+        ...visualConfig,
+        geo: clipGeometry(aspect, fit, prep.width || 1920, prep.height || 1080, cardCrop, subsOn),
+      };
       const eg = exportConfig.geo;
       // Pauses cut: the clip's stretches to keep, and every cue moved onto the cut clock (cues inside a cut drop).
       const exportPauses = removePauses ? pauseCuts(prep.silences, prep.duration) : null;
@@ -740,7 +963,12 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
         const band = renderCueBand(cue, exportConfig);
         renderedCues.push({ start: cs / speed, end: ce / speed, y: band.y, pngBase64: canvasToPngBase64(band.canvas) });
         if ((i + 1) % 6 === 0 && i + 1 < exportCues.length) {
-          setBusyJob({ id: jobId, stage: "render", progress: 0.04 + ((i + 1) / exportCues.length) * 0.07, message: t("正在生成封面和画面图层…") });
+          setBusyJob({
+            id: jobId,
+            stage: "render",
+            progress: 0.04 + ((i + 1) / exportCues.length) * 0.07,
+            message: t("正在生成封面和画面图层…"),
+          });
           await new Promise((r) => window.setTimeout(r, 0));
         }
       }
@@ -761,7 +989,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           showName: showDisplay,
           durationSec: exportDur / speed,
           backdropUrl: backdropForExport,
-          brand: brandText, ...coverStyle, cropBottom: prep.hasBurnedSubtitles ? 0.2 : 0,
+          brand: brandText,
+          ...coverStyle,
+          cropBottom: prep.hasBurnedSubtitles ? 0.2 : 0,
         });
         coverPng = canvasToPngBase64(coverCanvas);
       }
@@ -777,13 +1007,16 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           showName: showDisplay,
           durationSec: exportDur / speed,
           backdropUrl: backdropForExport,
-          brand: brandText, ...coverStyle, cropBottom: prep.hasBurnedSubtitles ? 0.2 : 0,
+          brand: brandText,
+          ...coverStyle,
+          cropBottom: prep.hasBurnedSubtitles ? 0.2 : 0,
         });
         landscapeCoverPng = canvasToPngBase64(landCanvas);
       }
 
-      const expCropping = ((eg.fit !== "card" && aspect !== "source") || eg.cropBox)
-        && panRoom(eg.fit === "card" ? eg.video.w : eg.W, eg.fit === "card" ? eg.video.h : eg.H, prep.width || 1920, prep.height || 1080) > 1;
+      const expCropping =
+        ((eg.fit !== "card" && aspect !== "source") || eg.cropBox) &&
+        panRoom(eg.fit === "card" ? eg.video.w : eg.W, eg.fit === "card" ? eg.video.h : eg.H, prep.width || 1920, prep.height || 1080) > 1;
       const expTrack = smartFrame && expCropping && prep.subjectTrack?.length ? prep.subjectTrack : null;
       const expBoxW = eg.fit === "card" ? eg.video.w : eg.W;
       const expBoxH = eg.fit === "card" ? eg.video.h : eg.H;
@@ -813,9 +1046,13 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
       setExported({ ...result, elapsedSec });
       noteExport({
-        path: result.videoPath, episodeId: ep.id, episodeTitle: ep.title,
+        path: result.videoPath,
+        episodeId: ep.id,
+        episodeTitle: ep.title,
         title: title.trim() || (segments[startIdx]?.text ?? "").slice(0, 40),
-        duration: exportDur / speed + (coverMode === "hold" ? 1 : 0), aspect, at: Date.now(),
+        duration: exportDur / speed + (coverMode === "hold" ? 1 : 0),
+        aspect,
+        at: Date.now(),
       });
       notify(t("视频切片已导出到 {path}", { path: result.videoPath.replace(DOWNLOADS_DIR, tx("folder", "下载") + "/") }), {
         label: t("打开文件夹"),
@@ -881,7 +1118,7 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return match;
     });
-  }, [preparedValid, pvPlaying, pvTime, clipLineIdx, startIdx, effectiveSegments]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preparedValid, pvPlaying, pvTime, clipLineIdx, startIdx, effectiveSegments]);
 
   const requestClose = useCallback(() => {
     if (busyJob?.stage === "render") {
@@ -935,8 +1172,10 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       }
       setRun({ i: run.i + 1, ok: done.ok, step: "set" });
     });
-    return () => { live = false; };
-  }, [run?.i, run?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      live = false;
+    };
+  }, [run?.i, run?.step]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -952,7 +1191,7 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && pvView === "video" && preparedValid && prepared && videoRef.current) {
         e.preventDefault();
         const delta = (e.key === "ArrowLeft" ? -2 : 2) * speed;
-        const nextAt = Math.max(0, Math.min(prepared.duration, (videoRef.current.currentTime - prepared.lead) + delta));
+        const nextAt = Math.max(0, Math.min(prepared.duration, videoRef.current.currentTime - prepared.lead + delta));
         videoRef.current.currentTime = prepared.lead + nextAt;
         setPvTime(nextAt);
       }
@@ -988,42 +1227,61 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
     // Hints and bars come and go below the preview: measure again when they do.
     const mo = new MutationObserver(measure);
     mo.observe(col, { childList: true });
-    return () => { ro.disconnect(); mo.disconnect(); };
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
   }, [pvView, montage, segments.length > 1, preparedValid, geo.W > geo.H, startIdx]);
   const pvScale = Math.min(Math.min(440, pvRoomW) / geo.W, Math.min(520, pvRoom) / geo.H);
   const stageStyle: React.CSSProperties = { width: Math.round(geo.W * pvScale), height: Math.round(geo.H * pvScale), flex: "none" };
   const boxStyle: React.CSSProperties = {
-    left: `${(geo.video.x / geo.W) * 100}%`, top: `${(geo.video.y / geo.H) * 100}%`,
-    width: `${(geo.video.w / geo.W) * 100}%`, height: `${(geo.video.h / geo.H) * 100}%`,
+    left: `${(geo.video.x / geo.W) * 100}%`,
+    top: `${(geo.video.y / geo.H) * 100}%`,
+    width: `${(geo.video.w / geo.W) * 100}%`,
+    height: `${(geo.video.h / geo.H) * 100}%`,
   };
-  const mediaStyle: React.CSSProperties | undefined = card && !geo.cropBox ? { objectFit: "contain" } : { objectFit: "cover", objectPosition: `${viewCropX * 100}% center` };
+  const mediaStyle: React.CSSProperties | undefined =
+    card && !geo.cropBox ? { objectFit: "contain" } : { objectFit: "cover", objectPosition: `${viewCropX * 100}% center` };
   // An iframe can't object-fit: size it to cover (or fit) the box and pan it like the export.
   const srcRatio = (prepared?.width || 1920) / (prepared?.height || 1080);
   const boxRatio = geo.video.w / geo.video.h;
   const coverIt = !(card && !geo.cropBox);
-  const ytFrameBase: React.CSSProperties = coverIt && srcRatio > boxRatio
-    ? { width: `${(srcRatio / boxRatio) * 100}%`, height: "100%", left: `${(1 - srcRatio / boxRatio) * viewCropX * 100}%`, top: 0 }
-    : coverIt
-      ? { width: "100%", height: `${(boxRatio / srcRatio) * 100}%`, top: `${((1 - boxRatio / srcRatio) / 2) * 100}%`, left: 0 }
-      : srcRatio > boxRatio
+  const ytFrameBase: React.CSSProperties =
+    coverIt && srcRatio > boxRatio
+      ? { width: `${(srcRatio / boxRatio) * 100}%`, height: "100%", left: `${(1 - srcRatio / boxRatio) * viewCropX * 100}%`, top: 0 }
+      : coverIt
         ? { width: "100%", height: `${(boxRatio / srcRatio) * 100}%`, top: `${((1 - boxRatio / srcRatio) / 2) * 100}%`, left: 0 }
-        : { height: "100%", width: `${(srcRatio / boxRatio) * 100}%`, left: `${((1 - srcRatio / boxRatio) / 2) * 100}%`, top: 0 };
+        : srcRatio > boxRatio
+          ? { width: "100%", height: `${(boxRatio / srcRatio) * 100}%`, top: `${((1 - boxRatio / srcRatio) / 2) * 100}%`, left: 0 }
+          : { height: "100%", width: `${(srcRatio / boxRatio) * 100}%`, left: `${((1 - srcRatio / boxRatio) / 2) * 100}%`, top: 0 };
   // Scaled up so YouTube's own title bar and controls fall outside the box (a stand-in until the cut is ready).
   // The YouTube stand-in stays hidden until it really plays, and goes away on an error (embedding blocked, no
   // referrer in a debug build...): the poster shows instead of YouTube's error page.
   const ytRef = useRef<HTMLIFrameElement>(null);
   const [ytShown, setYtShown] = useState(false);
   const [ytFailed, setYtFailed] = useState(false);
-  useEffect(() => { setYtShown(false); setYtFailed(false); }, [ep.videoId, clipStart, clipEnd]);
+  useEffect(() => {
+    setYtShown(false);
+    setYtFailed(false);
+  }, [ep.videoId, clipStart, clipEnd]);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (!/youtube(-nocookie)?\.com$/.test(new URL(e.origin || "http://x").hostname)) return;
       if (e.source !== ytRef.current?.contentWindow) return;
       let m: { event?: string; info?: unknown } | null = null;
-      try { m = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+      try {
+        m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      } catch {
+        return;
+      }
       if (!m) return;
       if (m.event === "onError") setYtFailed(true);
-      const state = m.event === "onStateChange" ? m.info : m.event === "infoDelivery" ? (m.info as { playerState?: number } | null)?.playerState : undefined;
+      const state =
+        m.event === "onStateChange"
+          ? m.info
+          : m.event === "infoDelivery"
+            ? (m.info as { playerState?: number } | null)?.playerState
+            : undefined;
       if (state === 1) setYtShown(true);
     };
     window.addEventListener("message", onMsg);
@@ -1037,7 +1295,8 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
       {/* Square and landscape clips get half the dialog so the preview isn't a postage stamp; portrait keeps a slim column. */}
       {batch && (
         <p className="vclip-batch-note small">
-          {run ? t("正在依次导出，第 {i}/{n} 段：{title}", { i: run.i + 1, n: batch.length, title: batch[run.i].title })
+          {run
+            ? t("正在依次导出，第 {i}/{n} 段：{title}", { i: run.i + 1, n: batch.length, title: batch[run.i].title })
             : t("批量导出 {n} 段：用第一段把比例、字幕和封面设好，每段会用同样的设置、自己的标题导出。", { n: batch.length })}
         </p>
       )}
@@ -1047,13 +1306,22 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           <div className="vclip-pv-switch">
             <Seg
               value={pvView}
-              options={[["video", t("正片预览")], ["cover", t("封面预览")]]}
+              options={[
+                ["video", t("正片预览")],
+                ["cover", t("封面预览")],
+              ]}
               onChange={setPvView}
             />
             {pvView === "cover" && (
               <Seg
                 value={coverAspectPv}
-                options={[["auto", t("随视频")], ["9:16", "9:16"], ["3:4", "3:4"], ["1:1", "1:1"], ["16:9", "16:9"]]}
+                options={[
+                  ["auto", t("随视频")],
+                  ["9:16", "9:16"],
+                  ["3:4", "3:4"],
+                  ["1:1", "1:1"],
+                  ["16:9", "16:9"],
+                ]}
                 onChange={setCoverAspectPv}
               />
             )}
@@ -1061,15 +1329,17 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
 
           {pvView === "cover" ? (
             <div className={`vclip-cover-stage aspect-${effectiveCoverAspect.replace(":", "-")}`}>
-              {coverPreviewUrl
-                ? <img src={coverPreviewUrl} alt={t("封面预览")} className="vclip-cover-img" />
-                : <div className="poster-wait"><Loader2 size={16} className="spin" /> {t("正在生成封面…")}</div>}
+              {coverPreviewUrl ? (
+                <img src={coverPreviewUrl} alt={t("封面预览")} className="vclip-cover-img" />
+              ) : (
+                <div className="poster-wait">
+                  <Loader2 size={16} className="spin" /> {t("正在生成封面…")}
+                </div>
+              )}
             </div>
           ) : (
             <div className={`vclip-stage ${geo.W > geo.H ? "is-land" : "is-port"} ${stageBgClass}`} style={stageStyle}>
-              {card && cardBg === "blur" && posterBackdrop && (
-                <img src={posterBackdrop} alt="" className="vclip-blur-bg" />
-              )}
+              {card && cardBg === "blur" && posterBackdrop && <img src={posterBackdrop} alt="" className="vclip-blur-bg" />}
               <div className="vclip-video-box" style={boxStyle}>
                 {prepared ? (
                   <video
@@ -1081,23 +1351,37 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                     muted={pvMuted}
                     onLoadedMetadata={(e) => {
                       const v = e.currentTarget;
-                      if (!preparedValidRef.current) { v.pause(); return; }
+                      if (!preparedValidRef.current) {
+                        v.pause();
+                        return;
+                      }
                       v.currentTime = prepared.lead;
                       v.playbackRate = speed;
                       // With sound; where the system won't autoplay sound, it plays muted and says so.
                       v.muted = pvMuted;
                       v.volume = 1;
-                      void v.play().catch(() => { v.muted = true; setPvMuted(true); setSoundBlocked(true); void v.play().catch(() => {}); });
+                      void v.play().catch(() => {
+                        v.muted = true;
+                        setPvMuted(true);
+                        setSoundBlocked(true);
+                        void v.play().catch(() => {});
+                      });
                     }}
                     style={mediaStyle}
                     onTimeUpdate={(e) => {
                       // The file starts `lead` early (a stream copy); the clip loops within its own span.
                       const v = e.currentTarget;
                       const at = v.currentTime - prepared.lead;
-                      if (at >= prepared.duration - 0.05 || v.ended) { v.currentTime = prepared.lead; void v.play().catch(() => {}); }
+                      if (at >= prepared.duration - 0.05 || v.ended) {
+                        v.currentTime = prepared.lead;
+                        void v.play().catch(() => {});
+                      }
                       setPvTime(Math.max(0, at));
                     }}
-                    onEnded={(e) => { e.currentTarget.currentTime = prepared.lead; void e.currentTarget.play().catch(() => {}); }}
+                    onEnded={(e) => {
+                      e.currentTarget.currentTime = prepared.lead;
+                      void e.currentTarget.play().catch(() => {});
+                    }}
                     onPlay={() => {
                       setPvPlaying(true);
                       const s = useStore.getState();
@@ -1116,7 +1400,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                         className={`vclip-yt${ytShown ? " on" : ""}`}
                         title={t("预览")}
                         style={ytFrameStyle}
-                        onLoad={() => ytRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*")}
+                        onLoad={() =>
+                          ytRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*")
+                        }
                         allow="autoplay; encrypted-media"
                         src={`https://www.youtube.com/embed/${ep.videoId}?start=${Math.floor(clipStart)}&end=${Math.ceil(clipEnd)}&autoplay=1&mute=0&controls=0&playsinline=1&rel=0&modestbranding=1&loop=1&playlist=${ep.videoId}&disablekb=1&iv_load_policy=3&cc_load_policy=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`}
                       />
@@ -1158,55 +1444,143 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           )}
 
           {pvView === "video" && !montage && segments.length > 1 && (
-            <ClipRangeBar segments={segments} startIdx={startIdx} endIdx={endIdx} onChange={(a, b) => { setStartIdx(a); setEndIdx(b); }} />
+            <ClipRangeBar
+              segments={segments}
+              startIdx={startIdx}
+              endIdx={endIdx}
+              onChange={(a, b) => {
+                setStartIdx(a);
+                setEndIdx(b);
+              }}
+            />
           )}
           {pvView === "video" && !montage && <OpeningHint segments={segments} startIdx={startIdx} endIdx={endIdx} onStart={setStartIdx} />}
 
           <div className="vclip-pv-bar">
             {pvView === "cover" ? (
               <>
-              <div className="vclip-cover-tools" role="toolbar" aria-label={t("封面文字")}>
-                <select className="vclip-font-select" value={coverFont} onChange={(e) => setCoverFont(e.target.value as CoverFontId)} aria-label={t("字体")}>
-                  {COVER_FONTS.map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
-                </select>
-                <div className="vclip-swatches" role="radiogroup" aria-label={t("高亮色")}>
-                  {ACCENTS.map((c) => (
-                    <button key={c || "auto"} type="button" role="radio" aria-checked={coverAccent === c} className={`sw${coverAccent === c ? " on" : ""}${c ? "" : " auto"}`}
-                      style={c ? { background: c } : undefined} title={c ? c : t("跟随样式")} onClick={() => setCoverAccent(c)} />
-                  ))}
+                <div className="vclip-cover-tools" role="toolbar" aria-label={t("封面文字")}>
+                  <select
+                    className="vclip-font-select"
+                    value={coverFont}
+                    onChange={(e) => setCoverFont(e.target.value as CoverFontId)}
+                    aria-label={t("字体")}
+                  >
+                    {COVER_FONTS.map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {t(label)}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="vclip-swatches" role="radiogroup" aria-label={t("高亮色")}>
+                    {ACCENTS.map((c) => (
+                      <button
+                        key={c || "auto"}
+                        type="button"
+                        role="radio"
+                        aria-checked={coverAccent === c}
+                        className={`sw${coverAccent === c ? " on" : ""}${c ? "" : " auto"}`}
+                        style={c ? { background: c } : undefined}
+                        title={c ? c : t("跟随样式")}
+                        onClick={() => setCoverAccent(c)}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className={`link-btn small${coverAdvanced ? " on" : ""}`}
+                    aria-expanded={coverAdvanced}
+                    onClick={() => setCoverAdvanced(!coverAdvanced)}
+                  >
+                    {t("高级")}
+                  </button>
                 </div>
-                <button type="button" className={`link-btn small${coverAdvanced ? " on" : ""}`} aria-expanded={coverAdvanced} onClick={() => setCoverAdvanced(!coverAdvanced)}>{t("高级")}</button>
-              </div>
-              {coverAdvanced && (
-                <div className="vclip-cover-adv">
-                  <label><span>{t("字号")}</span><input type="range" min={0.8} max={1.25} step={0.05} value={coverScale} onChange={(e) => setCoverScale(Number(e.target.value))} /><span className="num">{Math.round(coverScale * 100)}%</span></label>
-                  <label><span>{t("字间距")}</span><input type="range" min={-0.05} max={0.2} step={0.01} value={coverTracking} onChange={(e) => setCoverTracking(Number(e.target.value))} /><span className="num">{Math.round(coverTracking * 100)}</span></label>
-                  {(coverScale !== 1 || coverTracking !== 0) && <button type="button" className="link-btn small" onClick={() => { setCoverScale(1); setCoverTracking(0); }}>{t("还原")}</button>}
-                </div>
-              )}
+                {coverAdvanced && (
+                  <div className="vclip-cover-adv">
+                    <label>
+                      <span>{t("字号")}</span>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.25}
+                        step={0.05}
+                        value={coverScale}
+                        onChange={(e) => setCoverScale(Number(e.target.value))}
+                      />
+                      <span className="num">{Math.round(coverScale * 100)}%</span>
+                    </label>
+                    <label>
+                      <span>{t("字间距")}</span>
+                      <input
+                        type="range"
+                        min={-0.05}
+                        max={0.2}
+                        step={0.01}
+                        value={coverTracking}
+                        onChange={(e) => setCoverTracking(Number(e.target.value))}
+                      />
+                      <span className="num">{Math.round(coverTracking * 100)}</span>
+                    </label>
+                    {(coverScale !== 1 || coverTracking !== 0) && (
+                      <button
+                        type="button"
+                        className="link-btn small"
+                        onClick={() => {
+                          setCoverScale(1);
+                          setCoverTracking(0);
+                        }}
+                      >
+                        {t("还原")}
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
             ) : preparedValid ? (
               <>
                 <button type="button" className="icon-btn sm" onClick={togglePreviewPlay} title={pvPlaying ? t("暂停") : t("播放")}>
                   {pvPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
                 </button>
-                <button type="button" className={`icon-btn sm${soundBlocked && pvMuted ? " vclip-unmute" : ""}`} onClick={() => { setSoundBlocked(false); setPvMuted(!pvMuted); if (videoRef.current) { videoRef.current.muted = !pvMuted; void videoRef.current.play().catch(() => {}); } }} title={pvMuted ? t("取消静音") : t("静音")}>
-                  {pvMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}{soundBlocked && pvMuted && <span>{t("点这里开声音")}</span>}
+                <button
+                  type="button"
+                  className={`icon-btn sm${soundBlocked && pvMuted ? " vclip-unmute" : ""}`}
+                  onClick={() => {
+                    setSoundBlocked(false);
+                    setPvMuted(!pvMuted);
+                    if (videoRef.current) {
+                      videoRef.current.muted = !pvMuted;
+                      void videoRef.current.play().catch(() => {});
+                    }
+                  }}
+                  title={pvMuted ? t("取消静音") : t("静音")}
+                >
+                  {pvMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                  {soundBlocked && pvMuted && <span>{t("点这里开声音")}</span>}
                 </button>
-                <span className="num small muted nowrap">{clock(toKeptTime(pvTime, cutsNow) / speed)} / {clock(keptDur / speed)}</span>
+                <span className="num small muted nowrap">
+                  {clock(toKeptTime(pvTime, cutsNow) / speed)} / {clock(keptDur / speed)}
+                </span>
                 <div className="vclip-speed" role="group" aria-label={t("成片倍速")}>
                   {SPEEDS.map((r) => (
-                    <button key={r} type="button" className={r === speed ? "on" : ""} onClick={() => setSpeed(r)} title={t("成片按这个速度导出")}>{r}×</button>
+                    <button
+                      key={r}
+                      type="button"
+                      className={r === speed ? "on" : ""}
+                      onClick={() => setSpeed(r)}
+                      title={t("成片按这个速度导出")}
+                    >
+                      {r}×
+                    </button>
                   ))}
                 </div>
               </>
             ) : pvView === "video" && !montage && segments.length > 1 ? null : (
-              <span className="small muted">{montage ? t("{n} 段拼接", { n: parts.length }) : `${clock(clipStart)} – ${clock(clipEnd)}`} · {Math.round(clipDur)}s</span>
+              <span className="small muted">
+                {montage ? t("{n} 段拼接", { n: parts.length }) : `${clock(clipStart)} – ${clock(clipEnd)}`} · {Math.round(clipDur)}s
+              </span>
             )}
             <span className="spacer" />
-
           </div>
-
         </div>
 
         {/* Right: 3 clean studio tabs */}
@@ -1214,7 +1588,11 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           <div className="vclip-tabs">
             <Seg
               value={sideTab}
-              options={[["clip", t("视频")], ["cover", t("封面")], ["copy", t("文案")]]}
+              options={[
+                ["clip", t("视频")],
+                ["cover", t("封面")],
+                ["copy", t("文案")],
+              ]}
               onChange={switchSideTab}
             />
           </div>
@@ -1228,7 +1606,15 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                 </div>
                 <div className="vclip-presets" role="radiogroup" aria-label={t("发到哪里")}>
                   {CLIP_PRESETS.map((p) => (
-                    <button key={p.id} type="button" role="radio" aria-checked={activePreset === p.id} className={`vclip-preset${activePreset === p.id ? " on" : ""}`} title={t(p.hint)} onClick={() => applyPreset(p)}>
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={activePreset === p.id}
+                      className={`vclip-preset${activePreset === p.id ? " on" : ""}`}
+                      title={t(p.hint)}
+                      onClick={() => applyPreset(p)}
+                    >
                       {t(p.name)}
                     </button>
                   ))}
@@ -1237,7 +1623,13 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                   <span>{t("画面比例")}</span>
                   <Seg
                     value={aspect}
-                    options={[["source", t("原视频")], ["9:16", "9:16"], ["3:4", "3:4"], ["1:1", "1:1"], ["16:9", "16:9"]]}
+                    options={[
+                      ["source", t("原视频")],
+                      ["9:16", "9:16"],
+                      ["3:4", "3:4"],
+                      ["1:1", "1:1"],
+                      ["16:9", "16:9"],
+                    ]}
                     onChange={setAspect}
                   />
                 </div>
@@ -1246,7 +1638,10 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                     <span>{t("画面放法")}</span>
                     <Seg
                       value={fit}
-                      options={[["card", t("完整画面")], ["fill", t("铺满裁切")]]}
+                      options={[
+                        ["card", t("完整画面")],
+                        ["fill", t("铺满裁切")],
+                      ]}
                       onChange={setFit}
                     />
                   </div>
@@ -1272,34 +1667,67 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                 <label className="vclip-sub-toggle">
                   <input type="checkbox" checked={addSubs} onChange={(e) => setAddSubsPick(e.target.checked)} />
                   {t("加字幕")}
-                  {translatingClip && <span className="muted small"><Loader2 size={11} className="spin" /> {t("正在补充中文翻译…")}</span>}
-                  {!translatingClip && prepared?.hasBurnedSubtitles && !isForeignClip && <span className="muted small">{t("原视频已有字幕，默认不加")}</span>}
+                  {translatingClip && (
+                    <span className="muted small">
+                      <Loader2 size={11} className="spin" /> {t("正在补充中文翻译…")}
+                    </span>
+                  )}
+                  {!translatingClip && prepared?.hasBurnedSubtitles && !isForeignClip && (
+                    <span className="muted small">{t("原视频已有字幕，默认不加")}</span>
+                  )}
                 </label>
-                {addSubs && <div className="reading-row">
-                  <span>{t("字幕语言")}</span>
-                  <Seg
-                    value={subLang}
-                    options={hasZh ? [["bilingual", t("双语")], ["translation", t("中文")], ["original", t("原文")]] : [["original", t("原文")]]}
-                    onChange={setSubLang}
-                  />
-                </div>}
-                {addSubs && <div className="reading-row">
-                  <span>{t("字幕大小")}</span>
-                  <div className="vclip-crop-row vclip-size-row">
-                    <input type="range" min={0.7} max={1.5} step={0.05} value={subScale} onChange={(e) => setSubScale(Number(e.target.value))} aria-label={t("字幕大小")} />
-                    <span className="num small muted">{Math.round(subScale * 100)}%</span>
+                {addSubs && (
+                  <div className="reading-row">
+                    <span>{t("字幕语言")}</span>
+                    <Seg
+                      value={subLang}
+                      options={
+                        hasZh
+                          ? [
+                              ["bilingual", t("双语")],
+                              ["translation", t("中文")],
+                              ["original", t("原文")],
+                            ]
+                          : [["original", t("原文")]]
+                      }
+                      onChange={setSubLang}
+                    />
                   </div>
-                </div>}
+                )}
+                {addSubs && (
+                  <div className="reading-row">
+                    <span>{t("字幕大小")}</span>
+                    <div className="vclip-crop-row vclip-size-row">
+                      <input
+                        type="range"
+                        min={0.7}
+                        max={1.5}
+                        step={0.05}
+                        value={subScale}
+                        onChange={(e) => setSubScale(Number(e.target.value))}
+                        aria-label={t("字幕大小")}
+                      />
+                      <span className="num small muted">{Math.round(subScale * 100)}%</span>
+                    </div>
+                  </div>
+                )}
               </section>
               {(card || (!card && aspect !== "source") || geo.cropBox) && (
                 <details className="vclip-sec vclip-adv">
-                  <summary className="vclip-sec-head"><span className="vclip-label">{t("画面细节")}</span><span className="small muted">{t("裁切、底色与取景")}</span></summary>
+                  <summary className="vclip-sec-head">
+                    <span className="vclip-label">{t("画面细节")}</span>
+                    <span className="small muted">{t("裁切、底色与取景")}</span>
+                  </summary>
                   {card && (
                     <div className="reading-row">
                       <span>{t("画面裁成")}</span>
                       <Seg
                         value={cardCrop}
-                        options={[["none", t("完整")], ["4:3", "4:3"], ["1:1", "1:1"]]}
+                        options={[
+                          ["none", t("完整")],
+                          ["4:3", "4:3"],
+                          ["1:1", "1:1"],
+                        ]}
                         onChange={setCardCrop}
                       />
                     </div>
@@ -1309,22 +1737,46 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                       <span>{t("卡片底色")}</span>
                       <Seg
                         value={cardBg}
-                        options={[["blur", t("画面模糊")], ["night", t("墨夜")], ["paper", t("纸白")]]}
+                        options={[
+                          ["blur", t("画面模糊")],
+                          ["night", t("墨夜")],
+                          ["paper", t("纸白")],
+                        ]}
                         onChange={setCardBg}
                       />
                     </div>
                   )}
                   {cropping && (
                     <>
-                      {canPan && <label className="vclip-sub-toggle">
-                        <input type="checkbox" checked={smartFrame} onChange={(e) => setSmartFrame(e.target.checked)} />
-                        {t("跟着说话的人取景")}
-                        {smartFrame && <span className="muted small">{!preparedValid ? t("获取画面后自动找人") : track ? (track.length > 1 ? t("画面会随人物移动 {n} 次", { n: (track.length - 1) / 2 }) : t("人物一直在同一位置")) : t("没找到人物，用下面的位置")}</span>}
-                      </label>}
+                      {canPan && (
+                        <label className="vclip-sub-toggle">
+                          <input type="checkbox" checked={smartFrame} onChange={(e) => setSmartFrame(e.target.checked)} />
+                          {t("跟着说话的人取景")}
+                          {smartFrame && (
+                            <span className="muted small">
+                              {!preparedValid
+                                ? t("获取画面后自动找人")
+                                : track
+                                  ? track.length > 1
+                                    ? t("画面会随人物移动 {n} 次", { n: (track.length - 1) / 2 })
+                                    : t("人物一直在同一位置")
+                                  : t("没找到人物，用下面的位置")}
+                            </span>
+                          )}
+                        </label>
+                      )}
                       <div className="reading-row">
                         <span>{t("水平取景")}</span>
                         <div className="vclip-crop-row">
-                          <input type="range" min={0} max={1} step={0.02} value={following ? viewCropX : cropX} disabled={following} onChange={(e) => setCropX(Number(e.target.value))} />
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.02}
+                            value={following ? viewCropX : cropX}
+                            disabled={following}
+                            onChange={(e) => setCropX(Number(e.target.value))}
+                          />
                           <span className="num small muted">{following ? t("自动") : `${Math.round(cropX * 100)}%`}</span>
                         </div>
                       </div>
@@ -1334,69 +1786,132 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
               )}
               {addSubs && (
                 <details className="vclip-sec vclip-adv">
-                  <summary className="vclip-sec-head"><span className="vclip-label">{t("字幕样式")}</span><span className="small muted">{t(SUB_STYLES.find((x) => x.id === subStyle)?.name ?? "")}</span></summary>
+                  <summary className="vclip-sec-head">
+                    <span className="vclip-label">{t("字幕样式")}</span>
+                    <span className="small muted">{t(SUB_STYLES.find((x) => x.id === subStyle)?.name ?? "")}</span>
+                  </summary>
                   <div className="vclip-styles">
                     {SUB_STYLES.map((st) => (
-                      <button key={st.id} type="button" className={`vclip-style-btn ${subStyle === st.id ? "on" : ""}`} onClick={() => setSubStyle(st.id)}>
-                        <span className="vclip-swatch" style={{ background: st.swatchBg, color: st.swatchFg }}>Aa</span>
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`vclip-style-btn ${subStyle === st.id ? "on" : ""}`}
+                        onClick={() => setSubStyle(st.id)}
+                      >
+                        <span className="vclip-swatch" style={{ background: st.swatchBg, color: st.swatchFg }}>
+                          Aa
+                        </span>
                         <span>{t(st.name)}</span>
                       </button>
                     ))}
                   </div>
                   {!card && prepared?.hasBurnedSubtitles && (
-                    <label className="vclip-sub-toggle"><input type="checkbox" checked={liftBurned} onChange={(e) => setLiftBurned(e.target.checked)} /> {t("避让原字幕")}</label>
+                    <label className="vclip-sub-toggle">
+                      <input type="checkbox" checked={liftBurned} onChange={(e) => setLiftBurned(e.target.checked)} /> {t("避让原字幕")}
+                    </label>
                   )}
                 </details>
               )}
               <details className="vclip-sec vclip-adv">
-                <summary className="vclip-sec-head"><span className="vclip-label">{t("标题与署名")}</span><span className="small muted clamp1">{showTitle ? title : t("不显示标题")}</span></summary>
+                <summary className="vclip-sec-head">
+                  <span className="vclip-label">{t("标题与署名")}</span>
+                  <span className="small muted clamp1">{showTitle ? title : t("不显示标题")}</span>
+                </summary>
                 <div className="vclip-chips">
-                  <ToggleChip on={showTitle} onChange={setShowTitle}>{t("顶部金句标题")}</ToggleChip>
-                  <ToggleChip on={showSource} onChange={setShowSource}>{t("节目出处")}</ToggleChip>
-                  <ToggleChip on={watermark} onChange={setWatermark}>{t("SubCast 水印")}</ToggleChip>
+                  <ToggleChip on={showTitle} onChange={setShowTitle}>
+                    {t("顶部金句标题")}
+                  </ToggleChip>
+                  <ToggleChip on={showSource} onChange={setShowSource}>
+                    {t("节目出处")}
+                  </ToggleChip>
+                  <ToggleChip on={watermark} onChange={setWatermark}>
+                    {t("SubCast 水印")}
+                  </ToggleChip>
                 </div>
                 <div className="vclip-fields">
                   {showTitle && (
                     <div className="vclip-field">
                       <span>{t("金句标题")}</span>
-                      <TextField value={title} onValue={setTitle} clearable placeholder={t("输入切片顶部金句标题")} aria-label={t("金句标题")}
-                        suffix={title ? <span className="num">{[...title].length}</span> : undefined} />
+                      <TextField
+                        value={title}
+                        onValue={setTitle}
+                        clearable
+                        placeholder={t("输入切片顶部金句标题")}
+                        aria-label={t("金句标题")}
+                        suffix={title ? <span className="num">{[...title].length}</span> : undefined}
+                      />
                     </div>
                   )}
                   <div className="vclip-field">
                     <span>{t("底部署名")}</span>
-                    <TextField value={brandText} onValue={setBrandText} clearable placeholder={t("账号名或品牌，可不填")} aria-label={t("底部署名")} />
+                    <TextField
+                      value={brandText}
+                      onValue={setBrandText}
+                      clearable
+                      placeholder={t("账号名或品牌，可不填")}
+                      aria-label={t("底部署名")}
+                    />
                   </div>
                 </div>
               </details>
               <details className="vclip-sec vclip-adv">
                 <summary className="vclip-sec-head">
                   <span className="vclip-label">{t("微调起止与字幕文字")}</span>
-                  <span className="num small muted">{montage ? t("{n} 段拼接", { n: parts.length }) : `${clock(clipStart)} – ${clock(clipEnd)}`} · {Math.round(clipDur)}s</span>
+                  <span className="num small muted">
+                    {montage ? t("{n} 段拼接", { n: parts.length }) : `${clock(clipStart)} – ${clock(clipEnd)}`} · {Math.round(clipDur)}s
+                  </span>
                 </summary>
                 {/* Start and end side by side: where each sits, a sentence earlier or later, and its lead-in or tail. */}
                 <div className="vclip-bounds">
-                  {([
-                    ["start", t("开头"), clipStart, padBefore, setPadBefore, -0.3, 1.0,
-                      startIdx <= 0, () => setStartIdx((i) => Math.max(0, i - 1)),
-                      startIdx >= endIdx, () => setStartIdx((i) => Math.min(endIdx, i + 1))],
-                    ["end", t("结尾"), clipEnd, padAfter, setPadAfter, -0.3, 1.2,
-                      endIdx <= startIdx, () => setEndIdx((i) => Math.max(startIdx, i - 1)),
-                      endIdx >= segments.length - 1, () => setEndIdx((i) => Math.min(segments.length - 1, i + 1))],
-                  ] as const).map(([key, label, at, pad, setPad, lo, hi, noEarlier, earlier, noLater, later]) => (
+                  {(
+                    [
+                      [
+                        "start",
+                        t("开头"),
+                        clipStart,
+                        padBefore,
+                        setPadBefore,
+                        -0.3,
+                        1.0,
+                        startIdx <= 0,
+                        () => setStartIdx((i) => Math.max(0, i - 1)),
+                        startIdx >= endIdx,
+                        () => setStartIdx((i) => Math.min(endIdx, i + 1)),
+                      ],
+                      [
+                        "end",
+                        t("结尾"),
+                        clipEnd,
+                        padAfter,
+                        setPadAfter,
+                        -0.3,
+                        1.2,
+                        endIdx <= startIdx,
+                        () => setEndIdx((i) => Math.max(startIdx, i - 1)),
+                        endIdx >= segments.length - 1,
+                        () => setEndIdx((i) => Math.min(segments.length - 1, i + 1)),
+                      ],
+                    ] as const
+                  ).map(([key, label, at, pad, setPad, lo, hi, noEarlier, earlier, noLater, later]) => (
                     <div className="vclip-bound" key={key}>
                       <div className="vclip-bound-head">
                         <span className="vclip-bound-name">{label}</span>
                         {!montage && <span className="num small muted">{clock(at)}</span>}
                         {!montage && (
                           <span className="vclip-nudge" role="group" aria-label={label}>
-                            <button type="button" disabled={noEarlier} onClick={earlier} title={t("提前一句")} aria-label={t("提前一句")}><ChevronLeft size={14} /></button>
-                            <button type="button" disabled={noLater} onClick={later} title={t("推后一句")} aria-label={t("推后一句")}><ChevronRight size={14} /></button>
+                            <button type="button" disabled={noEarlier} onClick={earlier} title={t("提前一句")} aria-label={t("提前一句")}>
+                              <ChevronLeft size={14} />
+                            </button>
+                            <button type="button" disabled={noLater} onClick={later} title={t("推后一句")} aria-label={t("推后一句")}>
+                              <ChevronRight size={14} />
+                            </button>
                           </span>
                         )}
                       </div>
                       <label className="vclip-pad">
-                        <span className="small muted" title={key === "start" ? t("开头留白") : t("结尾留白")}>{t("留白")}</span>
+                        <span className="small muted" title={key === "start" ? t("开头留白") : t("结尾留白")}>
+                          {t("留白")}
+                        </span>
                         <input type="range" min={lo} max={hi} step={0.05} value={pad} onChange={(e) => setPad(Number(e.target.value))} />
                         <span className="num small muted">{pad.toFixed(2)}s</span>
                       </label>
@@ -1430,15 +1945,44 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                           {isEditing ? (
                             <div className="vclip-edit-box" onClick={(e) => e.stopPropagation()}>
                               {hasZh && (
-                                <TextField size="sm" value={zhText} placeholder={t("中文译文")} aria-label={t("中文译文")} onValue={(v) => setZhEdits((m) => ({ ...m, [idx]: v }))} />
+                                <TextField
+                                  size="sm"
+                                  value={zhText}
+                                  placeholder={t("中文译文")}
+                                  aria-label={t("中文译文")}
+                                  onValue={(v) => setZhEdits((m) => ({ ...m, [idx]: v }))}
+                                />
                               )}
-                              <TextField size="sm" value={origText} placeholder={t("原文")} aria-label={t("原文")} onValue={(v) => setOrigEdits((m) => ({ ...m, [idx]: v }))} onEnter={() => setEditingIdx(null)} />
+                              <TextField
+                                size="sm"
+                                value={origText}
+                                placeholder={t("原文")}
+                                aria-label={t("原文")}
+                                onValue={(v) => setOrigEdits((m) => ({ ...m, [idx]: v }))}
+                                onEnter={() => setEditingIdx(null)}
+                              />
                               <div className="vclip-edit-actions">
-                                <button type="button" className="btn ghost sm" onClick={() => {
-                                  setZhEdits((m) => { const n = { ...m }; delete n[idx]; return n; });
-                                  setOrigEdits((m) => { const n = { ...m }; delete n[idx]; return n; });
-                                }}><RotateCcw size={11} /> {t("还原")}</button>
-                                <button type="button" className="btn primary sm" onClick={() => setEditingIdx(null)}><Check size={11} /> {t("完成")}</button>
+                                <button
+                                  type="button"
+                                  className="btn ghost sm"
+                                  onClick={() => {
+                                    setZhEdits((m) => {
+                                      const n = { ...m };
+                                      delete n[idx];
+                                      return n;
+                                    });
+                                    setOrigEdits((m) => {
+                                      const n = { ...m };
+                                      delete n[idx];
+                                      return n;
+                                    });
+                                  }}
+                                >
+                                  <RotateCcw size={11} /> {t("还原")}
+                                </button>
+                                <button type="button" className="btn primary sm" onClick={() => setEditingIdx(null)}>
+                                  <Check size={11} /> {t("完成")}
+                                </button>
                               </div>
                             </div>
                           ) : (
@@ -1449,7 +1993,16 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                           )}
                         </div>
                         {!isEditing && (
-                          <button type="button" className="link-btn vclip-edit-btn" onClick={(e) => { e.stopPropagation(); setEditingIdx(idx); }}>{t("改字")}</button>
+                          <button
+                            type="button"
+                            className="link-btn vclip-edit-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingIdx(idx);
+                            }}
+                          >
+                            {t("改字")}
+                          </button>
                         )}
                       </div>
                     );
@@ -1468,7 +2021,12 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                 </div>
                 <div className="vclip-tpl-grid">
                   {COVER_TEMPLATES.map((tpl) => (
-                    <button key={tpl.id} type="button" className={`vclip-tpl-btn ${coverTpl === tpl.id ? "on" : ""}`} onClick={() => setCoverTpl(tpl.id)}>
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className={`vclip-tpl-btn ${coverTpl === tpl.id ? "on" : ""}`}
+                      onClick={() => setCoverTpl(tpl.id)}
+                    >
                       <span className="vclip-tpl-swatch">
                         {tplThumbs[tpl.id] ? <img src={tplThumbs[tpl.id]} alt="" /> : <Loader2 size={12} className="spin muted" />}
                       </span>
@@ -1479,15 +2037,33 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                 <div className="vclip-fields">
                   <div className="vclip-field">
                     <span>{t("大字标题")}</span>
-                    <TextField value={coverHook} onValue={setCoverHook} clearable placeholder={t("封面大字标题，如：未来三年，【会提问的人】胜出")} aria-label={t("大字标题")} />
+                    <TextField
+                      value={coverHook}
+                      onValue={setCoverHook}
+                      clearable
+                      placeholder={t("封面大字标题，如：未来三年，【会提问的人】胜出")}
+                      aria-label={t("大字标题")}
+                    />
                   </div>
                   <div className="vclip-field">
                     <span>{t("副标题")}</span>
-                    <TextField value={coverSub} onValue={setCoverSub} clearable placeholder={t("副标题钩子（可选）")} aria-label={t("副标题")} />
+                    <TextField
+                      value={coverSub}
+                      onValue={setCoverSub}
+                      clearable
+                      placeholder={t("副标题钩子（可选）")}
+                      aria-label={t("副标题")}
+                    />
                   </div>
                   <div className="vclip-field">
                     <span>{t("眉标")}</span>
-                    <TextField value={coverKicker} onValue={setCoverKicker} clearable placeholder={t("顶部眉标（节目名）")} aria-label={t("眉标")} />
+                    <TextField
+                      value={coverKicker}
+                      onValue={setCoverKicker}
+                      clearable
+                      placeholder={t("顶部眉标（节目名）")}
+                      aria-label={t("眉标")}
+                    />
                   </div>
                 </div>
               </section>
@@ -1517,7 +2093,9 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                     ))}
                   </div>
                 ) : (
-                  <p className="muted small">{t("默认使用节目封面；点右上角「提取本段高清剧照」或导出时自动抽取 5 帧真实人物画面并优选。")}</p>
+                  <p className="muted small">
+                    {t("默认使用节目封面；点右上角「提取本段高清剧照」或导出时自动抽取 5 帧真实人物画面并优选。")}
+                  </p>
                 )}
               </section>
 
@@ -1526,7 +2104,11 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                   <span>{t("MP4 片头封面")}</span>
                   <Seg
                     value={coverMode}
-                    options={[["flash", t("隐形首帧")], ["hold", t("定格 1 秒")], ["none", t("不压片头")]]}
+                    options={[
+                      ["flash", t("隐形首帧")],
+                      ["hold", t("定格 1 秒")],
+                      ["none", t("不压片头")],
+                    ]}
                     onChange={setCoverMode}
                   />
                 </div>
@@ -1538,18 +2120,36 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
                       : t("正片开头不压封面，仅通过下方选项内嵌缩略图或保存独立封面 PNG。")}
                 </p>
                 <div className="vclip-chips">
-                  <ToggleChip on={embedThumbnail} onChange={setEmbedThumbnail}>{t("内嵌视频缩略图")}</ToggleChip>
-                  <ToggleChip on={saveCoverSidecar} onChange={setSaveCoverSidecar}>{t("同目录保存封面 PNG")}</ToggleChip>
+                  <ToggleChip on={embedThumbnail} onChange={setEmbedThumbnail}>
+                    {t("内嵌视频缩略图")}
+                  </ToggleChip>
+                  <ToggleChip on={saveCoverSidecar} onChange={setSaveCoverSidecar}>
+                    {t("同目录保存封面 PNG")}
+                  </ToggleChip>
                   {videoCoverAspect !== "16:9" && saveCoverSidecar && (
-                    <ToggleChip on={extraLandscapeCover} onChange={setExtraLandscapeCover}>{t("附带 16:9 横版封面（公众号/B站）")}</ToggleChip>
+                    <ToggleChip on={extraLandscapeCover} onChange={setExtraLandscapeCover}>
+                      {t("附带 16:9 横版封面（公众号/B站）")}
+                    </ToggleChip>
                   )}
                 </div>
                 <div className="vclip-cover-actions">
                   <button type="button" className="btn ghost sm" onClick={() => void copyCoverImage()}>
-                    {copiedFlag === "cover" ? <><Check size={12} /> {t("已复制")}</> : <><Copy size={12} /> {t("复制封面图")}</>}
+                    {copiedFlag === "cover" ? (
+                      <>
+                        <Check size={12} /> {t("已复制")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={12} /> {t("复制封面图")}
+                      </>
+                    )}
                   </button>
-                  <button type="button" className="btn ghost sm" onClick={() => void saveCoverImage()}><ImageIcon size={12} /> {t("保存当前封面")}</button>
-                  <button type="button" className="btn ghost sm" onClick={() => void saveCoverImage("3:4")}><ImageIcon size={12} /> {t("保存 3:4 小红书封面")}</button>
+                  <button type="button" className="btn ghost sm" onClick={() => void saveCoverImage()}>
+                    <ImageIcon size={12} /> {t("保存当前封面")}
+                  </button>
+                  <button type="button" className="btn ghost sm" onClick={() => void saveCoverImage("3:4")}>
+                    <ImageIcon size={12} /> {t("保存 3:4 小红书封面")}
+                  </button>
                 </div>
               </section>
             </>
@@ -1560,25 +2160,51 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
               <div className="vclip-sec-head">
                 <Seg
                   value={postPlatform}
-                  options={[["short", t("短视频")], ["article", t("视频文章")], ["social", t("X · 推文")]]}
+                  options={[
+                    ["short", t("短视频")],
+                    ["article", t("视频文章")],
+                    ["social", t("X · 推文")],
+                  ]}
                   onChange={setPostPlatform}
                 />
                 <div className="row-actions tight">
                   <span className="num small muted">{t("{n} 字", { n: currentPostText.trim().length })}</span>
                   {postEdits[postPlatform] !== undefined && (
-                    <button type="button" className="link-btn" onClick={() => setPostEdits((m) => { const n = { ...m }; delete n[postPlatform]; return n; })}>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() =>
+                        setPostEdits((m) => {
+                          const n = { ...m };
+                          delete n[postPlatform];
+                          return n;
+                        })
+                      }
+                    >
                       {t("还原")}
                     </button>
                   )}
                   <button type="button" className="btn sm" onClick={() => void copyCurrentPost()}>
-                    {copiedFlag === "post" ? <><Check size={12} /> {t("已复制")}</> : <><Copy size={12} /> {t("复制文案")}</>}
+                    {copiedFlag === "post" ? (
+                      <>
+                        <Check size={12} /> {t("已复制")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={12} /> {t("复制文案")}
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
               {polishing ? (
-                <p className="vclip-writing small"><Loader2 size={12} className="spin" /> {t("AI 正在写发布文案…")}</p>
+                <p className="vclip-writing small">
+                  <Loader2 size={12} className="spin" /> {t("AI 正在写发布文案…")}
+                </p>
               ) : (
-                <button type="button" className="link-btn small vclip-again" onClick={() => void runAiPolish(true, true)}>{t("换一版")}</button>
+                <button type="button" className="link-btn small vclip-again" onClick={() => void runAiPolish(true, true)}>
+                  {t("换一版")}
+                </button>
               )}
               <p className="muted small">
                 {postPlatform === "short"
@@ -1598,10 +2224,20 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
           {error && (
             <div className="vclip-err-row">
               <p className="error-text">{error}</p>
-              {needsSetup && <button type="button" className="btn sm" onClick={() => { closeVideoClipDialog(); openSettings("model"); }}>{t("去设置")}</button>}
+              {needsSetup && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    closeVideoClipDialog();
+                    openSettings("model");
+                  }}
+                >
+                  {t("去设置")}
+                </button>
+              )}
             </div>
           )}
-
         </div>
       </div>
 
@@ -1613,9 +2249,13 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
               <span className="vclip-step">{busyJob.stage === "render" ? t("第 2/2 步 · 合成视频") : t("第 1/2 步 · 获取画面")}</span>
               <span className="muted small clamp1">{tr(busyJob.message)}</span>
               <span className="num">{Math.round(busyJob.progress * 100)}%</span>
-              <button type="button" className="link-btn" onClick={() => void api.cancelJob(busyJob.id)}>{t("取消")}</button>
+              <button type="button" className="link-btn" onClick={() => void api.cancelJob(busyJob.id)}>
+                {t("取消")}
+              </button>
             </div>
-            <div className="bar live"><div style={{ width: `${Math.max(3, busyJob.progress * 100)}%` }} /></div>
+            <div className="bar live">
+              <div style={{ width: `${Math.max(3, busyJob.progress * 100)}%` }} />
+            </div>
           </div>
         ) : exported ? (
           <div className="vclip-foot-done">
@@ -1623,38 +2263,92 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
               <Check size={14} strokeWidth={3} /> {t("已导出")}
               {exported.elapsedSec != null && <span className="vclip-elapsed num">· {exported.elapsedSec.toFixed(1)}s</span>}
             </span>
-            <button type="button" className="btn sm" onClick={() => void api.revealFile(exported.videoPath).catch((e) => notify(errorText(e)))}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void api.revealFile(exported.videoPath).catch((e) => notify(errorText(e)))}
+            >
               <FolderOpen size={13} /> {t("在文件夹中显示")}
             </button>
             <button type="button" className="btn ghost sm" onClick={() => void copyCurrentPost()}>
-              {copiedFlag === "post" ? <><Check size={13} /> {t("已复制")}</> : <><Copy size={13} /> {t("复制文案")}</>}
+              {copiedFlag === "post" ? (
+                <>
+                  <Check size={13} /> {t("已复制")}
+                </>
+              ) : (
+                <>
+                  <Copy size={13} /> {t("复制文案")}
+                </>
+              )}
             </button>
             <button type="button" className="btn ghost sm" onClick={() => void copyCoverImage()}>
-              {copiedFlag === "cover" ? <><Check size={13} /> {t("已复制")}</> : <><ImageIcon size={13} /> {t("复制封面")}</>}
+              {copiedFlag === "cover" ? (
+                <>
+                  <Check size={13} /> {t("已复制")}
+                </>
+              ) : (
+                <>
+                  <ImageIcon size={13} /> {t("复制封面")}
+                </>
+              )}
             </button>
           </div>
         ) : (
           <button type="button" className="btn ghost" onClick={() => void copyCurrentPost()}>
-            {copiedFlag === "post" ? <><Check size={14} /> {t("已复制")}</> : <><Copy size={14} /> {t("复制发布文案")}</>}
+            {copiedFlag === "post" ? (
+              <>
+                <Check size={14} /> {t("已复制")}
+              </>
+            ) : (
+              <>
+                <Copy size={14} /> {t("复制发布文案")}
+              </>
+            )}
           </button>
         )}
         <span className="spacer" />
-        <button type="button" className="btn ghost" onClick={requestClose}>{t("关闭")}</button>
+        <button type="button" className="btn ghost" onClick={requestClose}>
+          {t("关闭")}
+        </button>
         <button type="button" className="btn" disabled={!!busyJob} onClick={() => void runExport(true)}>
           {t("另存为…")}
         </button>
         {batch ? (
           run ? (
-            <button type="button" className="btn primary" onClick={() => { stopBatch.current = true; setStopping(true); }} disabled={stopping}>
-              <Loader2 size={14} className="spin" /> {stopping ? t("本段导出后停止") : t("第 {i}/{n} 段 · 停止", { i: run.i + 1, n: batch.length })}
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                stopBatch.current = true;
+                setStopping(true);
+              }}
+              disabled={stopping}
+            >
+              <Loader2 size={14} className="spin" />{" "}
+              {stopping ? t("本段导出后停止") : t("第 {i}/{n} 段 · 停止", { i: run.i + 1, n: batch.length })}
             </button>
           ) : (
-            <button type="button" className="btn primary" disabled={!!busyJob} onClick={() => { stopBatch.current = false; setRun({ i: 0, ok: 0, step: "set" }); }} title={t("用现在的设置依次导出选中的每一段")}>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!!busyJob}
+              onClick={() => {
+                stopBatch.current = false;
+                setRun({ i: 0, ok: 0, step: "set" });
+              }}
+              title={t("用现在的设置依次导出选中的每一段")}
+            >
               <Scissors size={14} /> {t("导出这 {n} 段", { n: batch.length })}
             </button>
           )
         ) : (
-          <button type="button" className="btn primary" disabled={!!busyJob} onClick={() => void runExport(false)} title={`${t("导出 MP4")} (${kbd("⌘↵")})`}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!!busyJob}
+            onClick={() => void runExport(false)}
+            title={`${t("导出 MP4")} (${kbd("⌘↵")})`}
+          >
             <Scissors size={14} /> {t("导出 MP4")}
           </button>
         )}
@@ -1664,7 +2358,17 @@ function VideoClipDialogBody({ target }: { target: ClipModalTarget }) {
 }
 
 /** Under the range bar: the clip opens on a link word or mid-sentence, with a one-click better start. */
-function OpeningHint({ segments, startIdx, endIdx, onStart }: { segments: Segment[]; startIdx: number; endIdx: number; onStart: (i: number) => void }) {
+function OpeningHint({
+  segments,
+  startIdx,
+  endIdx,
+  onStart,
+}: {
+  segments: Segment[];
+  startIdx: number;
+  endIdx: number;
+  onStart: (i: number) => void;
+}) {
   const [hidden, setHidden] = useState<number | null>(null);
   const issue = openingIssue(segments, startIdx);
   if (!issue || hidden === startIdx) return null;
@@ -1683,7 +2387,9 @@ function OpeningHint({ segments, startIdx, endIdx, onStart }: { segments: Segmen
           {t("从「{s}…」开始", { s: preview })}
         </button>
       )}
-      <button type="button" className="icon-btn sm" onClick={() => setHidden(startIdx)} aria-label={t("忽略")} title={t("忽略")}><X size={12} /></button>
+      <button type="button" className="icon-btn sm" onClick={() => setHidden(startIdx)} aria-label={t("忽略")} title={t("忽略")}>
+        <X size={12} />
+      </button>
     </div>
   );
 }
@@ -1693,7 +2399,10 @@ function trackAt(track: [number, number][], t: number): number {
   if (t <= track[0][0]) return track[0][1];
   for (let i = 1; i < track.length; i++) {
     const [t1, x1] = track[i];
-    if (t < t1) { const [t0, x0] = track[i - 1]; return t1 - t0 < 1e-3 ? x1 : x0 + (x1 - x0) * (t - t0) / (t1 - t0); }
+    if (t < t1) {
+      const [t0, x0] = track[i - 1];
+      return t1 - t0 < 1e-3 ? x1 : x0 + ((x1 - x0) * (t - t0)) / (t1 - t0);
+    }
   }
   return track[track.length - 1][1];
 }
