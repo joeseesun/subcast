@@ -68,9 +68,7 @@ export function useEpisodeWatch(ep: Episode): WatchInfo {
 
 /** Manually marks one episode as watched ("done") or unseen ("unseen", resetting progress to 0). */
 export async function markWatched(ep: Episode, done: boolean): Promise<void> {
-  const next: WatchPatch = done
-    ? { watchedOverride: "done" }
-    : { watchedOverride: "unseen", progress: 0 };
+  const next: WatchPatch = done ? { watchedOverride: "done" } : { watchedOverride: "unseen", progress: 0 };
   useWatched.setState((s) => ({ patches: { ...s.patches, [ep.id]: { ...s.patches[ep.id], ...next } } }));
 
   const st = useStore.getState();

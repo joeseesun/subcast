@@ -5,11 +5,35 @@ import { tk } from "./i18n";
 import { IS_MAC } from "./i18n";
 
 export type ActionId =
-  | "playPause" | "back" | "forward" | "backShort" | "forwardShort" | "prevLine" | "nextLine"
-  | "fullscreen" | "subtitleMode" | "subBigger" | "subSmaller" | "speedUp" | "speedDown" | "mute" | "volumeUp" | "volumeDown"
-  | "toggleSidebar" | "togglePanel" | "search" | "settings" | "keysHelp";
+  | "playPause"
+  | "back"
+  | "forward"
+  | "backShort"
+  | "forwardShort"
+  | "prevLine"
+  | "nextLine"
+  | "fullscreen"
+  | "subtitleMode"
+  | "subBigger"
+  | "subSmaller"
+  | "speedUp"
+  | "speedDown"
+  | "mute"
+  | "volumeUp"
+  | "volumeDown"
+  | "toggleSidebar"
+  | "togglePanel"
+  | "search"
+  | "settings"
+  | "keysHelp";
 
-export interface ActionDef { id: ActionId; label: string; group: string; keys: string[]; /** Works while typing in a text box. */ global?: boolean }
+export interface ActionDef {
+  id: ActionId;
+  label: string;
+  group: string;
+  keys: string[];
+  /** Works while typing in a text box. */ global?: boolean;
+}
 
 export const ACTIONS: ActionDef[] = [
   { id: "playPause", label: tk("播放 / 暂停"), group: tk("播放"), keys: ["Space", "K"] },
@@ -39,7 +63,24 @@ export const ACTIONS: ActionDef[] = [
 export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
 /** The system's own: never assignable (quit, close, hide, minimise, copy/paste/select all/undo). */
-const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+H", "Mod+M", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+Tab", "Alt+F4", "Mod+F", "Escape", "Tab", "Enter"]);
+const RESERVED = new Set([
+  "Mod+Q",
+  "Mod+W",
+  "Mod+H",
+  "Mod+M",
+  "Mod+C",
+  "Mod+V",
+  "Mod+X",
+  "Mod+A",
+  "Mod+Z",
+  "Mod+Shift+Z",
+  "Mod+Tab",
+  "Alt+F4",
+  "Mod+F",
+  "Escape",
+  "Tab",
+  "Enter",
+]);
 
 const KEY_NAMES: Record<string, string> = { " ": "Space", Spacebar: "Space", Esc: "Escape" };
 
@@ -47,20 +88,41 @@ const KEY_NAMES: Record<string, string> = { " ": "Space", Spacebar: "Space", Esc
 export function comboOf(e: KeyboardEvent): string | null {
   if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"].includes(e.key)) return null;
   // Letters and digits by physical key (so Shift and keyboard layouts don't change them); others by their name.
-  let key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : KEY_NAMES[e.key] ?? e.key;
+  let key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : (KEY_NAMES[e.key] ?? e.key);
   if (key.length === 1) key = key.toUpperCase();
-  if (e.code === "Comma") key = ","; else if (e.code === "Period") key = "."; else if (e.code === "Backslash") key = "\\"; else if (e.code === "Slash") key = "/";
+  if (e.code === "Comma") key = ",";
+  else if (e.code === "Period") key = ".";
+  else if (e.code === "Backslash") key = "\\";
+  else if (e.code === "Slash") key = "/";
   const mod = IS_MAC ? e.metaKey : e.ctrlKey;
-  const parts = [mod && "Mod", !IS_MAC && e.metaKey && "Meta", IS_MAC && e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean);
+  const parts = [
+    mod && "Mod",
+    !IS_MAC && e.metaKey && "Meta",
+    IS_MAC && e.ctrlKey && "Ctrl",
+    e.altKey && "Alt",
+    e.shiftKey && "Shift",
+    key,
+  ].filter(Boolean);
   return parts.join("+");
 }
 
-const SYMBOLS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Space: "Space", Escape: "Esc", Backspace: "⌫" };
+const SYMBOLS: Record<string, string> = {
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  Space: "Space",
+  Escape: "Esc",
+  Backspace: "⌫",
+};
 /** For display: ⌘⇧K on macOS, Ctrl+Shift+K elsewhere. */
 export function prettyCombo(c: string): string {
-  const parts = c.split("+").filter((p, i, all) => p !== "" || i === all.length - 1).map((p) => p || "+");
-  if (IS_MAC) return parts.map((p) => ({ Mod: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧" }[p] ?? SYMBOLS[p] ?? p)).join("");
-  return parts.map((p) => ({ Mod: "Ctrl", Alt: "Alt", Shift: "Shift" }[p] ?? SYMBOLS[p] ?? p)).join("+");
+  const parts = c
+    .split("+")
+    .filter((p, i, all) => p !== "" || i === all.length - 1)
+    .map((p) => p || "+");
+  if (IS_MAC) return parts.map((p) => ({ Mod: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧" })[p] ?? SYMBOLS[p] ?? p).join("");
+  return parts.map((p) => ({ Mod: "Ctrl", Alt: "Alt", Shift: "Shift" })[p] ?? SYMBOLS[p] ?? p).join("+");
 }
 
 /** The keys in force for every action: the listener's own where set, else the defaults. */
@@ -71,11 +133,15 @@ export function keymap(custom?: Partial<Record<ActionId, string[]>>): Record<Act
 /** The action a key press triggers, if any. */
 export function actionFor(combo: string, custom?: Partial<Record<ActionId, string[]>>): ActionId | null {
   const map = keymap(custom);
-  return (ACTIONS.find((a) => map[a.id].includes(combo))?.id) ?? null;
+  return ACTIONS.find((a) => map[a.id].includes(combo))?.id ?? null;
 }
 
 /** Why a combo can't be used (reserved), or which action already has it. */
-export function checkCombo(combo: string, forAction: ActionId, custom?: Partial<Record<ActionId, string[]>>): { reserved: boolean; takenBy: ActionId | null } {
+export function checkCombo(
+  combo: string,
+  forAction: ActionId,
+  custom?: Partial<Record<ActionId, string[]>>,
+): { reserved: boolean; takenBy: ActionId | null } {
   if (RESERVED.has(combo)) return { reserved: true, takenBy: null };
   const map = keymap(custom);
   return { reserved: false, takenBy: ACTIONS.find((a) => a.id !== forAction && map[a.id].includes(combo))?.id ?? null };

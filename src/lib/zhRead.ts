@@ -6,7 +6,10 @@ import { currentTtsService, hasWebSpeechVoices, speakSystemAsync, stopSpeaking, 
 import { create } from "zustand";
 import { t } from "./i18n";
 
-interface ZhRead { epId: string | null; index: number | null }
+interface ZhRead {
+  epId: string | null;
+  index: number | null;
+}
 export const useZhRead = create<ZhRead>(() => ({ epId: null, index: null }));
 
 let session = 0;
@@ -22,7 +25,8 @@ export function stopZhRead() {
   audio?.pause();
   audio = null;
   window.speechSynthesis?.cancel();
-  unsub?.(); unsub = null;
+  unsub?.();
+  unsub = null;
   useZhRead.setState({ epId: null, index: null });
 }
 
@@ -42,7 +46,11 @@ export async function startZhRead(epId: string, items: (string | null | undefine
   });
   const lines: number[] = [];
   for (let i = Math.max(0, from); i < items.length; i++) if (items[i]?.trim()) lines.push(i);
-  if (!lines.length) { stopZhRead(); onError(t("这里往后还没有中文翻译")); return; }
+  if (!lines.length) {
+    stopZhRead();
+    onError(t("这里往后还没有中文翻译"));
+    return;
+  }
   useZhRead.setState({ epId, index: lines[0] });
   const svc = currentTtsService(settings);
   try {
@@ -77,7 +85,11 @@ export async function startZhRead(epId: string, items: (string | null | undefine
       audioRate = res.rate;
       el.playbackRate = rateFix(res.rate);
       audio = el;
-      await new Promise<void>((resolve, reject) => { el.onended = () => resolve(); el.onerror = () => reject(new Error(t("音频播放失败"))); void el.play().catch(reject); });
+      await new Promise<void>((resolve, reject) => {
+        el.onended = () => resolve();
+        el.onerror = () => reject(new Error(t("音频播放失败")));
+        void el.play().catch(reject);
+      });
       if (id !== session) return;
     }
   } catch (e) {

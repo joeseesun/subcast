@@ -3,13 +3,34 @@ import { t } from "../lib/i18n";
 
 /** A draggable column edge. `edge` says which side of the resized column it sits on: dragging toward the column
  *  shrinks it. Past `snap` it collapses; double-click restores the default; arrow keys nudge by 16px. */
-export function Splitter({ value, min, max, def, snap, edge, onChange, onCollapse, label }: {
-  value: number; min: number; max: number; def: number; snap: number; edge: "right" | "left";
-  onChange: (w: number) => void; onCollapse: () => void; label: string;
+export function Splitter({
+  value,
+  min,
+  max,
+  def,
+  snap,
+  edge,
+  onChange,
+  onCollapse,
+  label,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  def: number;
+  snap: number;
+  edge: "right" | "left";
+  onChange: (w: number) => void;
+  onCollapse: () => void;
+  label: string;
 }) {
   const start = useRef<{ x: number; w: number } | null>(null);
   const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)));
-  const widthAt = (x: number) => { const s = start.current!; const d = x - s.x; return edge === "right" ? s.w + d : s.w - d; };
+  const widthAt = (x: number) => {
+    const s = start.current!;
+    const d = x - s.x;
+    return edge === "right" ? s.w + d : s.w - d;
+  };
   return (
     <div
       className={`splitter ${edge}`}
@@ -44,8 +65,15 @@ export function Splitter({ value, min, max, def, snap, edge, onChange, onCollaps
       onKeyDown={(e) => {
         const grow = edge === "right" ? "ArrowRight" : "ArrowLeft";
         const shrink = edge === "right" ? "ArrowLeft" : "ArrowRight";
-        if (e.key === grow || e.key === shrink) { e.preventDefault(); e.stopPropagation(); onChange(clamp(value + (e.key === grow ? 16 : -16))); }
-        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange(def); }
+        if (e.key === grow || e.key === shrink) {
+          e.preventDefault();
+          e.stopPropagation();
+          onChange(clamp(value + (e.key === grow ? 16 : -16)));
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          onChange(def);
+        }
       }}
     />
   );

@@ -9,10 +9,21 @@ import { subtitleModeFor } from "./settings";
 import { refreshSaved } from "./offline";
 
 // Messages and errors are kept as the backend wrote them (so they can be matched) and translated with tr() where shown.
-export interface AsrJob { stage: "download" | "transcribe" | "done" | "error"; progress: number; message?: string; live: Segment[] }
+export interface AsrJob {
+  stage: "download" | "transcribe" | "done" | "error";
+  progress: number;
+  message?: string;
+  live: Segment[];
+}
 /** youtube: the publisher's own Chinese subtitles, paired with the original lines by the backend. */
 export type TranslateEngine = "llm" | "google" | "youtube" | "shared";
-export interface TranslationJob { items: (string | null)[]; running: boolean; error?: string; failed: number; engine?: TranslateEngine }
+export interface TranslationJob {
+  items: (string | null)[];
+  running: boolean;
+  error?: string;
+  failed: number;
+  engine?: TranslateEngine;
+}
 
 interface Jobs {
   transcripts: Record<string, Transcript | null | undefined>;
@@ -23,7 +34,8 @@ interface Jobs {
 }
 
 export const useJobs = create<Jobs>(() => ({ transcripts: {}, officialChecked: {}, officialError: {}, asr: {}, translations: {} }));
-const patch = <K extends keyof Jobs>(key: K, id: string, value: Jobs[K][string]) => useJobs.setState((s) => ({ [key]: { ...s[key], [id]: value } }) as Partial<Jobs>);
+const patch = <K extends keyof Jobs>(key: K, id: string, value: Jobs[K][string]) =>
+  useJobs.setState((s) => ({ [key]: { ...s[key], [id]: value } }) as Partial<Jobs>);
 
 let listening = false;
 export function startJobListeners() {
@@ -43,25 +55,46 @@ export async function loadTranscript(ep: Episode) {
   if (s.transcripts[ep.id] || s.officialChecked[ep.id] === "searching") return;
   const cached = await api.loadTranscript(ep.id);
   // Before 0.2.1 a Chinese video that also had English subtitles opened in English: fetch those again.
-  const stale = cached?.source.startsWith("youtube") && /[\u4e00-\u9fff].*[\u4e00-\u9fff]/.test(ep.title) && !/[\u3040-\u30ff]/.test(ep.title) && !cached.language.toLowerCase().startsWith("zh");
-  if (cached && (!stale || (await api.getBlob(ep.id, "track-picked")))) { patch("transcripts", ep.id, cached); return; }
+  const stale =
+    cached?.source.startsWith("youtube") &&
+    /[\u4e00-\u9fff].*[\u4e00-\u9fff]/.test(ep.title) &&
+    !/[\u3040-\u30ff]/.test(ep.title) &&
+    !cached.language.toLowerCase().startsWith("zh");
+  if (cached && (!stale || (await api.getBlob(ep.id, "track-picked")))) {
+    patch("transcripts", ep.id, cached);
+    return;
+  }
   patch("officialChecked", ep.id, "searching");
   const fromShared = async () => {
     const sh = await api.sharedTranscript(ep.id).catch(() => null);
-    if (sh) { patch("transcripts", ep.id, sh); patch("officialChecked", ep.id, "found"); return true; }
+    if (sh) {
+      patch("transcripts", ep.id, sh);
+      patch("officialChecked", ep.id, "found");
+      return true;
+    }
     return false;
   };
-  if (!ep.videoId && !ep.transcriptUrl && ep.transcriptType !== "qiaomu") { if (!(await fromShared())) patch("officialChecked", ep.id, "none"); return; }
+  if (!ep.videoId && !ep.transcriptUrl && ep.transcriptType !== "qiaomu") {
+    if (!(await fromShared())) patch("officialChecked", ep.id, "none");
+    return;
+  }
   try {
     const t = await api.fetchOfficialTranscript(ep.id);
     if (t) {
-      patch("transcripts", ep.id, t); patch("officialChecked", ep.id, "found");
+      patch("transcripts", ep.id, t);
+      patch("officialChecked", ep.id, "found");
       // Still not Chinese (a Chinese title over an English video): settled, don't check again on every open.
       if (stale && !t.language.toLowerCase().startsWith("zh")) void api.setBlob(ep.id, "track-picked", "auto");
-    } else if (cached) { patch("transcripts", ep.id, cached); patch("officialChecked", ep.id, "found"); }
-    else if (!(await fromShared())) patch("officialChecked", ep.id, "none");
+    } else if (cached) {
+      patch("transcripts", ep.id, cached);
+      patch("officialChecked", ep.id, "found");
+    } else if (!(await fromShared())) patch("officialChecked", ep.id, "none");
   } catch (e) {
-    if (cached) { patch("transcripts", ep.id, cached); patch("officialChecked", ep.id, "found"); return; }
+    if (cached) {
+      patch("transcripts", ep.id, cached);
+      patch("officialChecked", ep.id, "found");
+      return;
+    }
     if (await fromShared()) return;
     patch("officialError", ep.id, rawErrorText(e));
     patch("officialChecked", ep.id, "error");
@@ -92,14 +125,24 @@ export async function loadTranslation(id: string, total: number) {
   if (useJobs.getState().translations[id]) return;
   const raw = await api.getBlob(id, "zh");
   let items: (string | null)[] = [];
-  try { items = raw ? JSON.parse(raw) : []; } catch { items = []; }
+  try {
+    items = raw ? JSON.parse(raw) : [];
+  } catch {
+    items = [];
+  }
   if (items.length !== total) items = Array.from({ length: total }, (_, i) => items[i] ?? null);
   const engine = ((await api.getBlob(id, "zh-engine")) as TranslateEngine | null) ?? undefined;
   patch("translations", id, { items, running: false, failed: 0, engine });
 }
 
 export function needsTranslation(t: Transcript) {
-  return !isChinese(t.language, t.segments.slice(0, 5).map((s) => s.text).join(""));
+  return !isChinese(
+    t.language,
+    t.segments
+      .slice(0, 5)
+      .map((s) => s.text)
+      .join(""),
+  );
 }
 
 /** Whether the user's own model is ready for translation; otherwise free Google translation is used. */
@@ -124,7 +167,14 @@ function concurrency(p?: Provider | null): { start: number; max: number } {
 
 const RATE_LIMIT = /太频繁|429|rate.?limit|overload|繁忙|busy/i;
 const FATAL = /API Key|权限|不存在|连不上|网络|余额|insufficient/i;
-const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res) => { const t = window.setTimeout(res, ms); signal?.addEventListener("abort", () => { window.clearTimeout(t); res(); }); });
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((res) => {
+    const t = window.setTimeout(res, ms);
+    signal?.addEventListener("abort", () => {
+      window.clearTimeout(t);
+      res();
+    });
+  });
 
 /** The episode's summary and glossary for translation (blob "ctx"), made once per model and notes; the user's own
  *  terms are kept when it is remade. Null when it can't be made: translation goes on without it. */
@@ -132,7 +182,12 @@ export async function episodeContext(ep: Episode, t: Transcript, provider: Provi
   const notes = useStore.getState().settings.useShowNotes ? ((await api.fullNotes(ep.id).catch(() => null)) ?? ep.notes ?? "") : "";
   const basis = `${provider.model}|${ep.title}|${notes.length}|${t.segments.length}`;
   let old: EpisodeContext | null = null;
-  try { const raw = await api.getBlob(ep.id, "ctx"); old = raw ? JSON.parse(raw) : null; } catch { old = null; }
+  try {
+    const raw = await api.getBlob(ep.id, "ctx");
+    old = raw ? JSON.parse(raw) : null;
+  } catch {
+    old = null;
+  }
   if (old?.basis === basis) return old;
   try {
     const made = await makeEpisodeContext(provider, { title: ep.title, show: ep.showTitle ?? "", notes, segments: t.segments, signal });
@@ -142,7 +197,9 @@ export async function episodeContext(ep: Episode, t: Transcript, provider: Provi
     made.basis = basis;
     await api.setBlob(ep.id, "ctx", JSON.stringify(made));
     return made;
-  } catch { return old; }
+  } catch {
+    return old;
+  }
 }
 
 export async function translateEpisode(ep: Episode, t: Transcript, force?: TranslateEngine) {
@@ -164,7 +221,10 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
   void api.setBlob(ep.id, "zh-engine", label);
   const save = () => {
     window.clearTimeout(saveTimers.get(ep.id));
-    saveTimers.set(ep.id, window.setTimeout(() => void api.setBlob(ep.id, "zh", JSON.stringify(useJobs.getState().translations[ep.id].items)), 800));
+    saveTimers.set(
+      ep.id,
+      window.setTimeout(() => void api.setBlob(ep.id, "zh", JSON.stringify(useJobs.getState().translations[ep.id].items)), 800),
+    );
   };
   const merge = (result: Map<number, string>) => {
     items = [...useJobs.getState().translations[ep.id].items];
@@ -176,8 +236,13 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
   // The glossary takes a model call (seconds; more with a local CLI). The lines on screen don't wait for it: the
   // first batch goes at once without it, the rest once it is there.
   const ctxReady = engine === "llm" && provider ? episodeContext(ep, t, provider, signal) : Promise.resolve(null);
-  let ctx: EpisodeContext | null = null, ctxDone = engine !== "llm";
-  void ctxReady.then((c) => { ctx = c; ctxDone = true; pumpNow(); });
+  let ctx: EpisodeContext | null = null,
+    ctxDone = engine !== "llm";
+  void ctxReady.then((c) => {
+    ctx = c;
+    ctxDone = true;
+    pumpNow();
+  });
   const opts = () => ({ title: ep.title, show: ep.showTitle ?? "", ctx, signal, polish: settings.translateQuality === "best" });
   const queue = batches(t.segments, items, engine === "llm" ? batchShape(provider) : undefined);
   const tries = new Map<number, number>();
@@ -186,17 +251,26 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
   const next = (): Batch | undefined => {
     const s = useStore.getState();
     const now = s.current?.id === ep.id ? s.time : 0;
-    let best = -1, bestCost = Infinity;
+    let best = -1,
+      bestCost = Infinity;
     queue.forEach((b, i) => {
-      const at = t.segments[b.ids[0]].start, end = t.segments[b.ids[b.ids.length - 1]].end;
+      const at = t.segments[b.ids[0]].start,
+        end = t.segments[b.ids[b.ids.length - 1]].end;
       const cost = end < now ? (now - end) * 2 : Math.max(0, at - now);
-      if (cost < bestCost) { bestCost = cost; best = i; }
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = i;
+      }
     });
     return best < 0 ? undefined : queue.splice(best, 1)[0];
   };
   const limits = engine === "google" ? { start: 2, max: 2 } : concurrency(provider);
-  let limit = limits.start, active = 0, streak = 0, limited = 0;
-  let failed = 0, lastError = "";
+  let limit = limits.start,
+    active = 0,
+    streak = 0,
+    limited = 0;
+  let failed = 0,
+    lastError = "";
   const one = async (b: Batch) => {
     try {
       if (engine === "google") {
@@ -211,22 +285,32 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
         failed += b.ids.filter((id) => !got.has(id) && (tries.get(id) ?? 0) >= 3).length;
       }
       limited = 0;
-      if (++streak >= 20 && limit < limits.max) { limit++; streak = 0; }
+      if (++streak >= 20 && limit < limits.max) {
+        limit++;
+        streak = 0;
+      }
     } catch (err) {
       if (signal.aborted) return;
       lastError = rawErrorText(err);
       // A 429 is mostly "too many at once"; six in a row without a success means the quota is gone.
       if (RATE_LIMIT.test(lastError) && limited < 6) {
         // Rate limited: fewer at once, wait (2, 4, 8… s with jitter), and the batch goes back to the front.
-        limited++; streak = 0; limit = Math.max(1, Math.floor(limit / 2));
+        limited++;
+        streak = 0;
+        limit = Math.max(1, Math.floor(limit / 2));
         queue.unshift(b);
         await sleep(1000 * 2 ** limited + Math.random() * 1000, signal);
         return;
       }
-      if (FATAL.test(lastError) || RATE_LIMIT.test(lastError)) { controller.abort(); return; }
+      if (FATAL.test(lastError) || RATE_LIMIT.test(lastError)) {
+        controller.abort();
+        return;
+      }
       // Anything else: split once into halves, then give the lines up.
-      if (b.ids.length >= 4) { const h = Math.ceil(b.ids.length / 2); queue.push({ ids: b.ids.slice(0, h) }, { ids: b.ids.slice(h) }); }
-      else failed += b.ids.length;
+      if (b.ids.length >= 4) {
+        const h = Math.ceil(b.ids.length / 2);
+        queue.push({ ids: b.ids.slice(0, h) }, { ids: b.ids.slice(h) });
+      } else failed += b.ids.length;
     }
   };
   let pumpNow = () => {};
@@ -239,7 +323,10 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
         started++;
         const b = next()!;
         active++;
-        void one(b).finally(() => { active--; pump(); });
+        void one(b).finally(() => {
+          active--;
+          pump();
+        });
       }
       if (active === 0 && (!queue.length || signal.aborted) && ctxDone) done();
       if (active === 0 && signal.aborted) done();
@@ -254,7 +341,7 @@ export async function translateEpisode(ep: Episode, t: Transcript, force?: Trans
   // A finished machine translation goes to the shared library with the transcript (when sharing is on), so the
   // next listener of this episode opens it bilingual at once.
   if (!signal.aborted && (engine === "llm" || engine === "google") && !keep && final.items.every((x) => x != null)) {
-    void api.shareTranslation(ep.id, engine, engine === "llm" ? provider?.model ?? "" : "").catch(() => {});
+    void api.shareTranslation(ep.id, engine, engine === "llm" ? (provider?.model ?? "") : "").catch(() => {});
   }
 }
 
@@ -267,7 +354,9 @@ export function autoTranslate(ep: Episode) {
   void loadTranslation(ep.id, t.segments.length).then(() => {
     const job = useJobs.getState().translations[ep.id];
     if (!job || job.running || job.error || job.items.every((x) => x != null)) return;
-    void translateEpisode(ep, t).catch((e) => patch("translations", ep.id, { ...useJobs.getState().translations[ep.id], running: false, error: rawErrorText(e) }));
+    void translateEpisode(ep, t).catch((e) =>
+      patch("translations", ep.id, { ...useJobs.getState().translations[ep.id], running: false, error: rawErrorText(e) }),
+    );
   });
 }
 
@@ -275,7 +364,11 @@ export function autoTranslate(ep: Episode) {
 export async function switchYoutubeTrack(ep: Episode, language: string, auto: boolean) {
   stopTranslation(ep.id);
   const t = await api.useYoutubeTrack(ep.id, language, auto);
-  useJobs.setState((s) => { const translations = { ...s.translations }; delete translations[ep.id]; return { translations, transcripts: { ...s.transcripts, [ep.id]: t } }; });
+  useJobs.setState((s) => {
+    const translations = { ...s.translations };
+    delete translations[ep.id];
+    return { translations, transcripts: { ...s.transcripts, [ep.id]: t } };
+  });
   autoTranslate(ep);
 }
 

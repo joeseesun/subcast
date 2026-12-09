@@ -27,7 +27,10 @@ let timer: number | undefined;
 async function flush() {
   timer = undefined;
   const keys = [...queued].slice(0, 60);
-  keys.forEach((k) => { queued.delete(k); inFlight.add(k); });
+  keys.forEach((k) => {
+    queued.delete(k);
+    inFlight.add(k);
+  });
   if (queued.size) timer = window.setTimeout(flush, 60);
   const byTarget = new Map<Target, string[]>();
   for (const k of keys) {
@@ -35,20 +38,24 @@ async function flush() {
     const target = k.slice(0, i) as Target;
     byTarget.set(target, [...(byTarget.get(target) ?? []), k.slice(i + 1)]);
   }
-  await Promise.all([...byTarget].map(async ([target, texts]) => {
-    try {
-      const out = await api.translateTexts(texts, target);
-      useZhStore.setState((s) => {
-        const map = { ...s.map };
-        texts.forEach((x, i) => { if (out[i]) map[keyOf(target, x)] = out[i]; });
-        return { map };
-      });
-    } catch {
-      /* offline: titles simply stay in the original language */
-    } finally {
-      texts.forEach((x) => inFlight.delete(keyOf(target, x)));
-    }
-  }));
+  await Promise.all(
+    [...byTarget].map(async ([target, texts]) => {
+      try {
+        const out = await api.translateTexts(texts, target);
+        useZhStore.setState((s) => {
+          const map = { ...s.map };
+          texts.forEach((x, i) => {
+            if (out[i]) map[keyOf(target, x)] = out[i];
+          });
+          return { map };
+        });
+      } catch {
+        /* offline: titles simply stay in the original language */
+      } finally {
+        texts.forEach((x) => inFlight.delete(keyOf(target, x)));
+      }
+    }),
+  );
 }
 
 function request(key: string) {
@@ -98,7 +105,12 @@ export function useZhParagraphs(text: string | undefined, enabled: boolean): str
   const paras = useMemo(
     () =>
       target && enabled && text && !isZh(text)
-        ? text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).slice(0, 40).map((p) => p.slice(0, 3000))
+        ? text
+            .split(/\n{2,}/)
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .slice(0, 40)
+            .map((p) => p.slice(0, 3000))
         : [],
     [target, enabled, text],
   );

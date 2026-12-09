@@ -4,7 +4,8 @@
 
 export const SKETCH_K = 256;
 const MAX_TOKENS = 300_000;
-const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const NO_SPACE_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
 
 function fnv1a(str) {
@@ -55,11 +56,18 @@ export function computeSketch(segments) {
 // Estimated Jaccard index of the two shingle sets.
 export function similarity(a, b) {
   if (!a.length || !b.length) return 0;
-  let i = 0, j = 0, taken = 0, both = 0;
+  let i = 0,
+    j = 0,
+    taken = 0,
+    both = 0;
   while (taken < SKETCH_K && (i < a.length || j < b.length)) {
     if (j >= b.length || (i < a.length && a[i] < b[j])) i++;
     else if (i >= a.length || b[j] < a[i]) j++;
-    else { both++; i++; j++; }
+    else {
+      both++;
+      i++;
+      j++;
+    }
     taken++;
   }
   return taken ? both / taken : 0;

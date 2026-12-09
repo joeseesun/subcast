@@ -10,11 +10,16 @@ import { t, tk, tr } from "../lib/i18n";
 import { bytes } from "../lib/offline";
 import { ask } from "../lib/confirm";
 import {
-  cancelLocalTts, deleteLocalTts, installLocalTts, localInstalled, refreshLocalTts, useLocalTts, type LocalModelId,
+  cancelLocalTts,
+  deleteLocalTts,
+  installLocalTts,
+  localInstalled,
+  refreshLocalTts,
+  useLocalTts,
+  type LocalModelId,
 } from "../lib/localTts";
 import { KeyField, NO_AUTO } from "./KeyField";
 import { RateControl } from "./RatePicker";
-
 
 /** One preview button for the active engine + voice. */
 export function PreviewButton({ engine, voice }: { engine: string; voice: string }) {
@@ -23,10 +28,7 @@ export function PreviewButton({ engine, voice }: { engine: string; voice: string
   const key = `${engine}:${voice}`;
   const playing = active === key;
   return (
-    <button
-      className="btn ghost sm"
-      onClick={() => void previewVoice(engine, voice, (m) => notify(tr(m)))}
-    >
+    <button className="btn ghost sm" onClick={() => void previewVoice(engine, voice, (m) => notify(tr(m)))}>
       {playing ? <Square size={11} /> : <Volume2 size={13} />}
       {playing ? t("停止试听") : t("试听")}
     </button>
@@ -48,10 +50,17 @@ export function useSystemVoices(enabled: boolean): SystemVoice[] {
       return false;
     };
     if (!load()) {
-      void api.ttsSystemVoices().then((v) => { if (alive && !listWebSystemVoices().length) setVoices(v); }).catch(() => {});
+      void api
+        .ttsSystemVoices()
+        .then((v) => {
+          if (alive && !listWebSystemVoices().length) setVoices(v);
+        })
+        .catch(() => {});
     }
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    const onChange = () => { load(); };
+    const onChange = () => {
+      load();
+    };
     synth?.addEventListener?.("voiceschanged", onChange);
     return () => {
       alive = false;
@@ -69,23 +78,13 @@ export const SHARED_KEY: Record<string, { account: string; name: string }> = {
   openai: { account: "openai", name: "OpenAI" },
 };
 
-function CloudTtsEditor({
-  svc,
-  onChange,
-}: {
-  svc: TtsService;
-  onChange: (next: TtsService, quiet?: boolean) => void;
-}) {
-  const [customVoice, setCustomVoice] = useState(
-    svc.voices.length === 0 || !svc.voices.some((v) => v.id === svc.voice),
-  );
+function CloudTtsEditor({ svc, onChange }: { svc: TtsService; onChange: (next: TtsService, quiet?: boolean) => void }) {
+  const [customVoice, setCustomVoice] = useState(svc.voices.length === 0 || !svc.voices.some((v) => v.id === svc.voice));
   const [advanced, setAdvanced] = useState(svc.id === "custom");
 
   return (
     <div className="provider-form">
-      <p className="muted small">
-        {t("{note}。朗读时文字会发送到 {name}。", { note: t(svc.note), name: t(svc.name) })}
-      </p>
+      <p className="muted small">{t("{note}。朗读时文字会发送到 {name}。", { note: t(svc.note), name: t(svc.name) })}</p>
 
       <div className="setup-head">
         <p className="setup-title">{t("音色")}</p>
@@ -154,13 +153,7 @@ function CloudTtsEditor({
           <KeyField
             account={`tts.${svc.id}`}
             shared={SHARED_KEY[svc.id]}
-            placeholder={
-              svc.sharedKeyHint
-                ? t(svc.sharedKeyHint)
-                : svc.needsKey
-                  ? undefined
-                  : t("可选，本地服务可留空")
-            }
+            placeholder={svc.sharedKeyHint ? t(svc.sharedKeyHint) : svc.needsKey ? undefined : t("可选，本地服务可留空")}
           />
         </div>
       )}
@@ -197,17 +190,15 @@ function CloudTtsEditor({
                       placeholder={t("模型名")}
                     />
                     <datalist id={`tts-model-${svc.id}`}>
-                      {svc.models.map((m) => <option key={m} value={m} />)}
+                      {svc.models.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
                     </datalist>
                   </label>
                   {svc.models.length > 1 && (
                     <div className="model-chips">
                       {svc.models.map((m) => (
-                        <button
-                          key={m}
-                          className={`chip sm ${svc.model === m ? "on" : ""}`}
-                          onClick={() => onChange({ ...svc, model: m })}
-                        >
+                        <button key={m} className={`chip sm ${svc.model === m ? "on" : ""}`} onClick={() => onChange({ ...svc, model: m })}>
                           {m}
                         </button>
                       ))}
@@ -234,8 +225,18 @@ export const isLocalEngine = (id: string) => id === "local" || id === "system";
 
 /** One selectable model card. A div (not a button) so download / delete buttons can sit inside it. */
 function VoiceCard({
-  on, name, note, onSelect, children,
-}: { on: boolean; name: string; note: string; onSelect: () => void; children: React.ReactNode }) {
+  on,
+  name,
+  note,
+  onSelect,
+  children,
+}: {
+  on: boolean;
+  name: string;
+  note: string;
+  onSelect: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <div
       role="radio"
@@ -243,7 +244,12 @@ function VoiceCard({
       tabIndex={0}
       className={`voice-card ${on ? "on" : ""}`}
       onClick={onSelect}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(); } }}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
     >
       <p className="voice-card-name">{name}</p>
       <p className="voice-card-note">{note}</p>
@@ -253,9 +259,7 @@ function VoiceCard({
 }
 
 function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model?: LocalModelId) => void }) {
-  const { settings, saveSettings } = useStore(
-    useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })),
-  );
+  const { settings, saveSettings } = useStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })));
   const { status, downloading } = useLocalTts(useShallow((s) => ({ status: s.status, downloading: s.downloading })));
   const notify = useStore((s) => s.notify);
   const [moreSysVoices, setMoreSysVoices] = useState(false);
@@ -266,7 +270,9 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
   const model = (local.model === "kokoro" ? "kokoro" : "melo") as LocalModelId;
   const supported = status?.supported ?? true;
 
-  useEffect(() => { void refreshLocalTts(); }, []);
+  useEffect(() => {
+    void refreshLocalTts();
+  }, []);
 
   const setLocal = (patch: Partial<typeof local>) =>
     void saveSettings({ ttsServices: { ...settings.ttsServices, local: { ...local, ...patch } } });
@@ -289,21 +295,37 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
       const pct = dl.total ? Math.round((dl.received / dl.total) * 100) : 0;
       return (
         <>
-          <div className="voice-card-bar"><div style={{ width: `${pct}%` }} /></div>
+          <div className="voice-card-bar">
+            <div style={{ width: `${pct}%` }} />
+          </div>
           <span className="num">{pct}%</span>
-          <button className="link-btn small" onClick={(e) => { e.stopPropagation(); void cancelLocalTts(id); }}>{t("取消")}</button>
+          <button
+            className="link-btn small"
+            onClick={(e) => {
+              e.stopPropagation();
+              void cancelLocalTts(id);
+            }}
+          >
+            {t("取消")}
+          </button>
         </>
       );
     }
     if (localInstalled(status, id)) {
       return (
         <>
-          <span className="voice-card-ok"><Check size={12} /> {t("已下载")}{st ? ` · ${bytes(st.bytes)}` : ""}</span>
+          <span className="voice-card-ok">
+            <Check size={12} /> {t("已下载")}
+            {st ? ` · ${bytes(st.bytes)}` : ""}
+          </span>
           <button
             className="icon-btn sm"
             title={t("删除")}
             aria-label={t("删除")}
-            onClick={(e) => { e.stopPropagation(); void remove(id); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              void remove(id);
+            }}
           >
             <Trash2 size={13} />
           </button>
@@ -337,25 +359,23 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
         <PreviewButton engine={active.id} voice={active.voice} />
       </div>
       <div className="voice-cards" role="radiogroup" aria-label={t("模型")}>
-        <VoiceCard
-          on={onSystem}
-          name={t("系统增强语音")}
-          note={t("系统自带的增强音色，开箱即用")}
-          onSelect={() => onPick("system")}
-        >
-          <span className="voice-card-ok"><Check size={12} /> {t("系统自带，无需下载")}</span>
+        <VoiceCard on={onSystem} name={t("系统增强语音")} note={t("系统自带的增强音色，开箱即用")} onSelect={() => onPick("system")}>
+          <span className="voice-card-ok">
+            <Check size={12} /> {t("系统自带，无需下载")}
+          </span>
         </VoiceCard>
-        {supported && LOCAL_MODELS.map((m) => (
-          <VoiceCard
-            key={m.id}
-            on={active.id === "local" && model === m.id}
-            name={m.name}
-            note={t(m.note)}
-            onSelect={() => onPick("local", m.id)}
-          >
-            {modelStatus(m.id)}
-          </VoiceCard>
-        ))}
+        {supported &&
+          LOCAL_MODELS.map((m) => (
+            <VoiceCard
+              key={m.id}
+              on={active.id === "local" && model === m.id}
+              name={m.name}
+              note={t(m.note)}
+              onSelect={() => onPick("local", m.id)}
+            >
+              {modelStatus(m.id)}
+            </VoiceCard>
+          ))}
       </div>
 
       {voiceChips && (
@@ -368,11 +388,7 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
                   {t("系统默认")}
                 </button>
                 {shownSysVoices.map((v) => (
-                  <button
-                    key={v.id}
-                    className={`chip sm ${active.voice === v.id ? "on" : ""}`}
-                    onClick={() => setSystemVoice(v.id)}
-                  >
+                  <button key={v.id} className={`chip sm ${active.voice === v.id ? "on" : ""}`} onClick={() => setSystemVoice(v.id)}>
                     {v.name} <span className="muted">({v.lang})</span>
                   </button>
                 ))}
@@ -387,11 +403,7 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
           ) : (
             <div className="model-chips">
               {local.voices.map((v) => (
-                <button
-                  key={v.id}
-                  className={`chip sm ${local.voice === v.id ? "on" : ""}`}
-                  onClick={() => setLocal({ voice: v.id })}
-                >
+                <button key={v.id} className={`chip sm ${local.voice === v.id ? "on" : ""}`} onClick={() => setLocal({ voice: v.id })}>
                   {t(v.name)}
                 </button>
               ))}
@@ -400,15 +412,15 @@ function LocalTtsEditor({ onPick }: { onPick: (engine: "local" | "system", model
         </div>
       )}
 
-      <p className="privacy-note"><Lock size={11} /> {t("完全在本机离线合成，文字不会离开你的电脑。")}</p>
+      <p className="privacy-note">
+        <Lock size={11} /> {t("完全在本机离线合成，文字不会离开你的电脑。")}
+      </p>
     </div>
   );
 }
 
 export function TtsSettings() {
-  const { settings, saveSettings } = useStore(
-    useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })),
-  );
+  const { settings, saveSettings } = useStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })));
   const [moreCloud, setMoreCloud] = useState(false);
   const active = currentTtsService(settings);
   const isCloud = active.group === "cloud";
@@ -459,10 +471,7 @@ export function TtsSettings() {
               <p className="muted small">{t("优先系统增强，也支持 Melo / Kokoro")}</p>
             </div>
           </button>
-          <button
-            className={`engine ${isCloud ? "on" : ""}`}
-            onClick={() => void saveSettings({ ttsEngine: lastCloudId })}
-          >
+          <button className={`engine ${isCloud ? "on" : ""}`} onClick={() => void saveSettings({ ttsEngine: lastCloudId })}>
             <Cloud size={18} />
             <div>
               <p>{t("云端服务")}</p>

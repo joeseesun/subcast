@@ -113,7 +113,10 @@ export function validateExistsKeys(list) {
   if (!Array.isArray(list)) throw new HttpError(400, 'invalid_key', 'keys must be an array');
   if (list.length > MAX_EXISTS_KEYS) throw new HttpError(400, 'invalid_key', `at most ${MAX_EXISTS_KEYS} keys are allowed`);
   const out = new Set();
-  for (const raw of list) { const k = normalizeKey(raw); if (k) out.add(k); }
+  for (const raw of list) {
+    const k = normalizeKey(raw);
+    if (k) out.add(k);
+  }
   return [...out];
 }
 
@@ -185,7 +188,10 @@ function validateTranslation(t, segCount) {
   const items = new Array(segCount);
   for (let i = 0; i < segCount; i++) {
     const it = t.items[i];
-    if (it === null) { items[i] = null; continue; }
+    if (it === null) {
+      items[i] = null;
+      continue;
+    }
     if (typeof it !== 'string') throw invalid(`translation.items[${i}] must be a string or null`);
     const s = clean(it);
     if (s.length > MAX_TRANSLATION_TEXT) throw invalid(`translation.items[${i}] must be at most ${MAX_TRANSLATION_TEXT} characters`);
@@ -209,7 +215,19 @@ function validateClient(c) {
   };
 }
 
-const UPLOAD_FIELDS = new Set(['keys', 'title', 'show', 'duration', 'source', 'model', 'language', 'segments', 'translation', 'client', 'audio']);
+const UPLOAD_FIELDS = new Set([
+  'keys',
+  'title',
+  'show',
+  'duration',
+  'source',
+  'model',
+  'language',
+  'segments',
+  'translation',
+  'client',
+  'audio',
+]);
 const AUDIO_FIELDS = new Set(['bytes', 'etag', 'secs', 'fpAlgo', 'fp']);
 export const FP_ALGOS = new Set(['chromaprint2']);
 // chromaprint (preset 2) makes one 32-bit item every 1366/11025 s, about 8.07 a second.

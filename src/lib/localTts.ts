@@ -6,7 +6,11 @@ import { useStore } from "../store";
 import { t } from "./i18n";
 
 export type LocalModelId = "melo" | "kokoro";
-interface Progress { id: string; received: number; total?: number }
+interface Progress {
+  id: string;
+  received: number;
+  total?: number;
+}
 
 export const useLocalTts = create<{ status: LocalTtsStatus | null; downloading: Progress | null }>(() => ({
   status: null,
@@ -14,7 +18,11 @@ export const useLocalTts = create<{ status: LocalTtsStatus | null; downloading: 
 }));
 
 export async function refreshLocalTts() {
-  try { useLocalTts.setState({ status: await api.localTtsStatus() }); } catch { /* not in the app shell */ }
+  try {
+    useLocalTts.setState({ status: await api.localTtsStatus() });
+  } catch {
+    /* not in the app shell */
+  }
 }
 
 export function localInstalled(status: LocalTtsStatus | null, id: string): boolean {
@@ -42,6 +50,10 @@ export async function installLocalTts(id: LocalModelId): Promise<boolean> {
 export const cancelLocalTts = (id: string) => api.cancelJob(`local-tts:${id}`);
 
 export async function deleteLocalTts(id: LocalModelId) {
-  try { await api.localTtsDelete(id); } catch (e) { useStore.getState().notify(errorText(e)); }
+  try {
+    await api.localTtsDelete(id);
+  } catch (e) {
+    useStore.getState().notify(errorText(e));
+  }
   await refreshLocalTts();
 }

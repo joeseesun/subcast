@@ -23,7 +23,10 @@ export function prepareClip(episodeId: string, start: number, end: number): Prom
   const key = clipKey(episodeId, start, end);
   let p = made.get(key);
   if (!p) {
-    p = api.learnClip(episodeId, start, end).catch(() => { made.delete(key); return null; });
+    p = api.learnClip(episodeId, start, end).catch(() => {
+      made.delete(key);
+      return null;
+    });
     made.set(key, p);
   }
   return p;
@@ -41,21 +44,32 @@ function pump() {
   while (running < 2 && waiting.length) {
     const [id, s, e] = waiting.shift()!;
     running++;
-    void prepareClip(id, s, e).finally(() => { running--; pump(); });
+    void prepareClip(id, s, e).finally(() => {
+      running--;
+      pump();
+    });
   }
 }
 
 export function stopClip() {
   turn++;
   // A sentence playing in the main player is paused there too.
-  if (unwatch) { unwatch(); unwatch = null; const s = useStore.getState(); if (s.playing) s.player?.toggle(); }
+  if (unwatch) {
+    unwatch();
+    unwatch = null;
+    const s = useStore.getState();
+    if (s.playing) s.player?.toggle();
+  }
   if (el) el.pause();
   useClipState.setState({ key: null, loading: false });
 }
 
 /** Plays the sentence, or stops it when it is the one playing. */
 export async function toggleClip(ep: { id: string }, start: number, end: number): Promise<boolean> {
-  if (useClipState.getState().key === clipKey(ep.id, start, end)) { stopClip(); return true; }
+  if (useClipState.getState().key === clipKey(ep.id, start, end)) {
+    stopClip();
+    return true;
+  }
   return playClip(ep, start, end);
 }
 
@@ -66,7 +80,9 @@ export async function playClip(ep: { id: string }, start: number, end: number): 
   const s = useStore.getState();
   const pad = 0.15;
   const key = clipKey(ep.id, start, end);
-  const done = () => { if (mine === turn) useClipState.setState({ key: null, loading: false }); };
+  const done = () => {
+    if (mine === turn) useClipState.setState({ key: null, loading: false });
+  };
   if (s.current?.id === ep.id && s.player) {
     const player = s.player;
     player.seek(Math.max(0, start - pad));
@@ -78,7 +94,8 @@ export async function playClip(ep: { id: string }, start: number, end: number): 
     unwatch = useStore.subscribe((st, prev) => {
       const over = st.time >= end + pad || Date.now() - startedAt > (end - start + 8) * 1000;
       if (over || (prev.playing && !st.playing && Date.now() - startedAt > 1500) || st.current?.id !== ep.id) {
-        unwatch?.(); unwatch = null;
+        unwatch?.();
+        unwatch = null;
         if (over && st.playing) st.player?.toggle();
         done();
       }
@@ -88,15 +105,25 @@ export async function playClip(ep: { id: string }, start: number, end: number): 
   useClipState.setState({ key, loading: true });
   const path = await prepareClip(ep.id, start, end);
   if (mine !== turn) return true;
-  if (!path) { done(); return false; }
+  if (!path) {
+    done();
+    return false;
+  }
   if (!el) el = new Audio();
   const a = el;
   // (A pause event from stopping the previous sentence can arrive after this one has started: not paused then.)
-  a.onended = a.onpause = () => { if (a.paused) done(); };
+  a.onended = a.onpause = () => {
+    if (a.paused) done();
+  };
   el.src = convertFileSrc(path);
   el.currentTime = 0;
   useClipState.setState({ key, loading: false });
-  try { await el.play(); } catch { done(); return false; }
+  try {
+    await el.play();
+  } catch {
+    done();
+    return false;
+  }
   return true;
 }
 

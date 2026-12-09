@@ -4,16 +4,25 @@
 
 export type CoverFontId = "" | "sans" | "serif" | "noto-sans" | "noto-serif" | "wenkai";
 
-interface WebFont { family: string; css: string[] }
+interface WebFont {
+  family: string;
+  css: string[];
+}
 
 const WEB: Record<"noto-sans" | "noto-serif" | "wenkai", WebFont> = {
   "noto-sans": {
     family: "Noto Sans SC",
-    css: ["https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.1/500.css", "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.1/700.css"],
+    css: [
+      "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.1/500.css",
+      "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.3.1/700.css",
+    ],
   },
   "noto-serif": {
     family: "Noto Serif SC",
-    css: ["https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.1/500.css", "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.1/700.css"],
+    css: [
+      "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.1/500.css",
+      "https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.1/700.css",
+    ],
   },
   wenkai: {
     family: "LXGW WenKai",
@@ -40,7 +49,11 @@ export async function ensureFont(id: CoverFontId, text: string): Promise<boolean
     link.rel = "stylesheet";
     link.href = href;
     document.head.appendChild(link);
-    await new Promise<void>((resolve) => { link.onload = () => resolve(); link.onerror = () => resolve(); window.setTimeout(resolve, 4000); });
+    await new Promise<void>((resolve) => {
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      window.setTimeout(resolve, 4000);
+    });
   }
   const sample = text.replace(/\s+/g, "") || "字"; // i18n-ignore: glyph sample for font loading
   const weights = id === "wenkai" ? ["400", "700"] : ["500", "700"];

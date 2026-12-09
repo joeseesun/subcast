@@ -29,8 +29,14 @@ export async function startOffline() {
 }
 
 export async function refreshSaved() {
-  const [list, cached] = await Promise.all([api.listDownloads().catch(() => [] as Saved[]), api.listAudioCache().catch(() => [] as Saved[])]);
-  useOffline.setState({ saved: Object.fromEntries(list.map((x) => [x.episodeId, x])), cached: Object.fromEntries(cached.map((x) => [x.episodeId, x])) });
+  const [list, cached] = await Promise.all([
+    api.listDownloads().catch(() => [] as Saved[]),
+    api.listAudioCache().catch(() => [] as Saved[]),
+  ]);
+  useOffline.setState({
+    saved: Object.fromEntries(list.map((x) => [x.episodeId, x])),
+    cached: Object.fromEntries(cached.map((x) => [x.episodeId, x])),
+  });
 }
 
 /** A file now cached for this episode (align_audio fetched it). */
@@ -43,7 +49,11 @@ export async function clearAudioCache() {
   useOffline.setState({ cached: {} });
 }
 
-const drop = (map: Record<string, number | null>, id: string) => { const n = { ...map }; delete n[id]; return n; };
+const drop = (map: Record<string, number | null>, id: string) => {
+  const n = { ...map };
+  delete n[id];
+  return n;
+};
 
 export async function downloadEpisode(ep: Episode) {
   if (useOffline.getState().active[ep.id] !== undefined) return;
@@ -63,7 +73,11 @@ export const cancelDownload = (id: string) => void api.cancelJob(`dl:${id}`);
 
 export async function removeDownload(id: string) {
   await api.deleteDownload(id);
-  useOffline.setState((s) => { const saved = { ...s.saved }; delete saved[id]; return { saved }; });
+  useOffline.setState((s) => {
+    const saved = { ...s.saved };
+    delete saved[id];
+    return { saved };
+  });
 }
 
 export async function clearDownloads() {

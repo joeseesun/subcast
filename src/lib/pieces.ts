@@ -9,7 +9,11 @@ const piecesCache = new Map<string, string[]>();
 export function pieces(text: string, cjk: boolean): string[] {
   const key = `${cjk ? 1 : 0}|${text}`;
   const cached = piecesCache.get(key);
-  if (cached) { piecesCache.delete(key); piecesCache.set(key, cached); return cached; }
+  if (cached) {
+    piecesCache.delete(key);
+    piecesCache.set(key, cached);
+    return cached;
+  }
   const res = split(text, cjk);
   piecesCache.set(key, res);
   if (piecesCache.size > PIECES_CACHE_MAX) {
@@ -20,7 +24,8 @@ export function pieces(text: string, cjk: boolean): string[] {
 }
 
 function split(text: string, cjk: boolean): string[] {
-  const soft = cjk ? 14 : 38, hard = cjk ? 30 : 80;
+  const soft = cjk ? 14 : 38,
+    hard = cjk ? 30 : 80;
   // A "." inside a number ("1.5") doesn't end anything.
   const units = cjk ? text.split(/(?<=[，。！？；：、,!?;]|\.(?!\d))/) : text.split(/(?<=\s)/);
   const out: string[] = [];
@@ -31,13 +36,19 @@ function split(text: string, cjk: boolean): string[] {
     // "raised to 1. point five" or "e.g. this" stay together.
     const nextStart = (units[n + 1] ?? "").trimStart()[0] ?? "";
     const continues = !cjk && /\.$/.test(u.trim()) && /[a-z0-9]/.test(nextStart);
-    if (cur && (cur + u).trim().length > hard) { out.push(cur.trim()); cur = ""; }
+    if (cur && (cur + u).trim().length > hard) {
+      out.push(cur.trim());
+      cur = "";
+    }
     cur += u;
     const t = cur.trim();
     // Initials and titles end in a full stop without ending the sentence ("J.P.", "Mr.", "U.S.").
     const last = u.trim();
     const abbrev = !cjk && /^(?:[A-Z]\.)+(?:[A-Z]\.?)?$|^(?:Mr|Mrs|Ms|Dr|St|vs|etc|Inc|Co|Jr|Sr|No|Vol)\.$/.test(last);
-    if ((!abbrev && !continues && /[。！？.!?]["”')）]*$/.test(t)) || (t.length >= soft && /[，；：,;:]$/.test(t))) { out.push(t); cur = ""; }
+    if ((!abbrev && !continues && /[。！？.!?]["”')）]*$/.test(t)) || (t.length >= soft && /[，；：,;:]$/.test(t))) {
+      out.push(t);
+      cur = "";
+    }
   }
   if (cur.trim()) out.push(cur.trim());
   return out.length ? out : [text];
@@ -48,7 +59,10 @@ export function pieceAt(text: string, cjk: boolean, progress: number): string {
   const ps = pieces(text, cjk);
   const total = ps.reduce((n, p) => n + p.length, 0);
   let acc = 0;
-  for (const p of ps) { acc += p.length; if (acc / total >= progress) return p; }
+  for (const p of ps) {
+    acc += p.length;
+    if (acc / total >= progress) return p;
+  }
   return ps[ps.length - 1];
 }
 
@@ -66,10 +80,17 @@ export function timedPieces(text: string, cjk: boolean, start: number, end: numb
     acc += p.length;
     const e = start + (end - start) * (acc / total);
     const last = out[out.length - 1];
-    if (last && last.end - last.start < MIN_CUE) { last.end = e; last.text += (cjk ? "" : " ") + p; }
-    else out.push({ start: s, end: e, text: p });
+    if (last && last.end - last.start < MIN_CUE) {
+      last.end = e;
+      last.text += (cjk ? "" : " ") + p;
+    } else out.push({ start: s, end: e, text: p });
   }
   const last = out[out.length - 1];
-  if (out.length > 1 && last.end - last.start < MIN_CUE) { const prev = out[out.length - 2]; prev.end = last.end; prev.text += (cjk ? "" : " ") + last.text; out.pop(); }
+  if (out.length > 1 && last.end - last.start < MIN_CUE) {
+    const prev = out[out.length - 2];
+    prev.end = last.end;
+    prev.text += (cjk ? "" : " ") + last.text;
+    out.pop();
+  }
   return out;
 }

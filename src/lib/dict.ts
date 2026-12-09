@@ -6,9 +6,20 @@ import type { LearnLevel } from "./settings";
 
 /** [phonetic, meaning, tag bits, frequency rank (0 = unknown)] */
 type Raw = [string, string, number, number];
-interface Data { v: number; tags: string[]; words: Record<string, Raw>; forms: Record<string, string> }
+interface Data {
+  v: number;
+  tags: string[];
+  words: Record<string, Raw>;
+  forms: Record<string, string>;
+}
 
-export interface Entry { lemma: string; ipa: string; meaning: string; tags: number; rank: number }
+export interface Entry {
+  lemma: string;
+  ipa: string;
+  meaning: string;
+  tags: number;
+  rank: number;
+}
 
 const TAGS = ["zk", "gk", "cet4", "cet6", "ky", "toefl", "ielts", "gre"] as const;
 const bit = (t: (typeof TAGS)[number]) => 1 << TAGS.indexOf(t);
@@ -26,11 +37,22 @@ const KNOWN_RANK: Record<LearnLevel, number> = { cet4: 3000, cet6: 5000, ky: 600
 const UNTAGGED_FROM: Record<LearnLevel, number> = { cet4: 6000, cet6: 9000, ky: 10000, ielts: 14000 };
 const UNTAGGED_TO = 20000;
 
-export const LEVELS: [LearnLevel, string][] = [["cet4", tk("四级")], ["cet6", tk("六级")], ["ky", tk("考研")], ["ielts", tk("雅思")]];
+export const LEVELS: [LearnLevel, string][] = [
+  ["cet4", tk("四级")],
+  ["cet6", tk("六级")],
+  ["ky", tk("考研")],
+  ["ielts", tk("雅思")],
+];
 
 const LABELS: [number, string][] = [
-  [bit("zk"), tk("中考")], [bit("gk"), tk("高考")], [bit("cet4"), tk("四级")], [bit("cet6"), tk("六级")],
-  [bit("ky"), tk("考研")], [bit("toefl"), tk("托福")], [bit("ielts"), tk("雅思")], [bit("gre"), "GRE"],
+  [bit("zk"), tk("中考")],
+  [bit("gk"), tk("高考")],
+  [bit("cet4"), tk("四级")],
+  [bit("cet6"), tk("六级")],
+  [bit("ky"), tk("考研")],
+  [bit("toefl"), tk("托福")],
+  [bit("ielts"), tk("雅思")],
+  [bit("gre"), "GRE"],
 ];
 /** The easiest list a word is on (中考 … GRE), or "" when it is on none. Untranslated: pass through t(). */
 export function tagLabel(tags: number): string {
@@ -38,7 +60,11 @@ export function tagLabel(tags: number): string {
   return "";
 }
 
-interface DictState { data: Data | null; loading: boolean; failed: boolean }
+interface DictState {
+  data: Data | null;
+  loading: boolean;
+  failed: boolean;
+}
 export const useDict = create<DictState>(() => ({ data: null, loading: false, failed: false }));
 
 let pending: Promise<Data | null> | null = null;
@@ -50,14 +76,24 @@ export function loadDict(): Promise<Data | null> {
   useDict.setState({ loading: true, failed: false });
   pending = fetch("/dict/en.json")
     .then((r) => (r.ok ? (r.json() as Promise<Data>) : Promise.reject(new Error(String(r.status)))))
-    .then((data) => { useDict.setState({ data, loading: false }); return data; })
-    .catch(() => { pending = null; useDict.setState({ loading: false, failed: true }); return null; });
+    .then((data) => {
+      useDict.setState({ data, loading: false });
+      return data;
+    })
+    .catch(() => {
+      pending = null;
+      useDict.setState({ loading: false, failed: true });
+      return null;
+    });
   return pending;
 }
 
 /** The headword for a token as written: lowercase, curly quotes and possessives dropped, inflections folded. */
 export function lemmaOf(data: Data, token: string): string | null {
-  let w = token.toLowerCase().replace(/[’‘]/g, "'").replace(/^'+|'+$/g, "");
+  let w = token
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/^'+|'+$/g, "");
   if (w.endsWith("'s")) w = w.slice(0, -2);
   if (data.words[w]) return w;
   const f = data.forms[w];

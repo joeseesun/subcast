@@ -16,16 +16,27 @@ import { showIcon } from "./Lists";
 
 type Kind = "all" | "podcast" | "youtube";
 const kindOf = (s: Show): Exclude<Kind, "all"> => (s.kind === "youtube" ? "youtube" : "podcast");
-const kindLabel = (s: Show) => (s.kind === "youtube" ? t("YouTube 频道") : s.kind === "xiaoyuzhou" ? t("小宇宙") : s.kind === "qiaomu" ? t("乔木精读") : t("播客"));
+const kindLabel = (s: Show) =>
+  s.kind === "youtube" ? t("YouTube 频道") : s.kind === "xiaoyuzhou" ? t("小宇宙") : s.kind === "qiaomu" ? t("乔木精读") : t("播客");
 
 export function ManageSubs() {
-  const { shows, set, showAliases, translateNames, saveSettings } = useStore(useShallow((s) => ({ shows: s.shows, set: s.set, showAliases: s.settings.showAliases, translateNames: s.settings.translateShowNames, saveSettings: s.saveSettings })));
+  const { shows, set, showAliases, translateNames, saveSettings } = useStore(
+    useShallow((s) => ({
+      shows: s.shows,
+      set: s.set,
+      showAliases: s.settings.showAliases,
+      translateNames: s.settings.translateShowNames,
+      saveSettings: s.saveSettings,
+    })),
+  );
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const matches = useNameMatch();
-  const close = () => { if (!progress) set({ manageOpen: false }); };
+  const close = () => {
+    if (!progress) set({ manageOpen: false });
+  };
 
   const mixed = shows.some((s) => kindOf(s) === "youtube") && shows.some((s) => kindOf(s) === "podcast");
   const shown = shows.filter((s) => (kind === "all" || kindOf(s) === kind) && matches(query, s.title, s.author, showAliases?.[s.id]));
@@ -37,7 +48,11 @@ export function ManageSubs() {
     shown.forEach((s) => (allShown ? n.delete(s.id) : n.add(s.id)));
     setPicked(n);
   };
-  const toggle = (id: string, on: boolean) => { const n = new Set(picked); on ? n.add(id) : n.delete(id); setPicked(n); };
+  const toggle = (id: string, on: boolean) => {
+    const n = new Set(picked);
+    on ? n.add(id) : n.delete(id);
+    setPicked(n);
+  };
 
   const remove = async () => {
     const ids = shows.filter((s) => picked.has(s.id)).map((s) => s.id);
@@ -50,11 +65,17 @@ export function ManageSubs() {
       danger: true,
     });
     if (!ok) return;
-    let done = 0, failed = 0;
+    let done = 0,
+      failed = 0;
     setProgress({ done, total: ids.length });
     for (const id of ids) {
-      try { await api.removeShow(id); } catch { failed++; }
-      done++; setProgress({ done, total: ids.length });
+      try {
+        await api.removeShow(id);
+      } catch {
+        failed++;
+      }
+      done++;
+      setProgress({ done, total: ids.length });
     }
     const st = useStore.getState();
     await st.reloadShows();
@@ -71,30 +92,61 @@ export function ManageSubs() {
           <p className="small muted">{t("共 {n} 个订阅", { n: shows.length })}</p>
           <span className="pick-side">
             {picked.size > 0 && <span className="small pick-count">{t("已选 {n} 个", { n: picked.size })}</span>}
-            <button className="link-btn small" onClick={toggleShown} disabled={!shown.length || progress != null}>{allShown ? (filtered ? t("取消选择这些") : t("全不选")) : filtered ? t("选中这 {n} 个", { n: shown.length }) : t("全选")}</button>
+            <button className="link-btn small" onClick={toggleShown} disabled={!shown.length || progress != null}>
+              {allShown ? (filtered ? t("取消选择这些") : t("全不选")) : filtered ? t("选中这 {n} 个", { n: shown.length }) : t("全选")}
+            </button>
           </span>
         </div>
         <div className="pick-tools">
-          <TextField size="sm" value={query} onValue={setQuery} icon={<Search size={14} />} clearable autoFocus placeholder={t("按名字筛选")} aria-label={t("按名字筛选")} />
+          <TextField
+            size="sm"
+            value={query}
+            onValue={setQuery}
+            icon={<Search size={14} />}
+            clearable
+            autoFocus
+            placeholder={t("按名字筛选")}
+            aria-label={t("按名字筛选")}
+          />
           {mixed && (
             <div className="seg-control" role="tablist" aria-label={t("类型")}>
-              {([["all", t("全部")], ["podcast", t("播客")], ["youtube", "YouTube"]] as [Kind, string][]).map(([k, label]) => (
-                <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{label}</button>
+              {(
+                [
+                  ["all", t("全部")],
+                  ["podcast", t("播客")],
+                  ["youtube", "YouTube"],
+                ] as [Kind, string][]
+              ).map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>
+                  {label}
+                </button>
               ))}
             </div>
           )}
         </div>
         <div className="import-list manage-list">
-          {shown.map((s) => <ManageRow key={s.id} show={s} on={picked.has(s.id)} disabled={progress != null} onChange={(on) => toggle(s.id, on)} />)}
-          {!shown.length && <p className="muted small list-empty">{shows.length ? t("没有名字里带「{q}」的", { q: query.trim() }) : t("还没有订阅")}</p>}
+          {shown.map((s) => (
+            <ManageRow key={s.id} show={s} on={picked.has(s.id)} disabled={progress != null} onChange={(on) => toggle(s.id, on)} />
+          ))}
+          {!shown.length && (
+            <p className="muted small list-empty">{shows.length ? t("没有名字里带「{q}」的", { q: query.trim() }) : t("还没有订阅")}</p>
+          )}
         </div>
         <div className="modal-foot">
-          {progress
-            ? <span className="small muted"><Loader2 size={13} className="spin" /> {t("正在取消订阅 {done} / {total}", { done: progress.done, total: progress.total })}</span>
-            : isChineseUi() && <NameToggle on={!translateNames} onChange={(keep) => void saveSettings({ translateShowNames: !keep })} />}
+          {progress ? (
+            <span className="small muted">
+              <Loader2 size={13} className="spin" /> {t("正在取消订阅 {done} / {total}", { done: progress.done, total: progress.total })}
+            </span>
+          ) : (
+            isChineseUi() && <NameToggle on={!translateNames} onChange={(keep) => void saveSettings({ translateShowNames: !keep })} />
+          )}
           <div className="spacer" />
-          <button className="btn ghost" onClick={close} disabled={progress != null}>{t("关闭")}</button>
-          <button className="btn danger-btn" onClick={() => void remove()} disabled={!picked.size || progress != null}>{picked.size ? t("取消订阅 {n} 个", { n: picked.size }) : t("取消订阅")}</button>
+          <button className="btn ghost" onClick={close} disabled={progress != null}>
+            {t("关闭")}
+          </button>
+          <button className="btn danger-btn" onClick={() => void remove()} disabled={!picked.size || progress != null}>
+            {picked.size ? t("取消订阅 {n} 个", { n: picked.size }) : t("取消订阅")}
+          </button>
         </div>
       </div>
     </Modal>
@@ -130,18 +182,39 @@ function ManageRow({ show, on, disabled, onChange }: { show: Show; on: boolean; 
             placeholder={orig}
             aria-label={t("自定义节目名")}
             onEnter={commit}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); } }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setEditing(false);
+              }
+            }}
           />
-          <button type="button" className="icon-btn sm" title={t("保存")} aria-label={t("保存")} onClick={commit}><Check size={13} /></button>
-          <button type="button" className="icon-btn sm" title={t("取消")} aria-label={t("取消")} onClick={() => setEditing(false)}><X size={13} /></button>
+          <button type="button" className="icon-btn sm" title={t("保存")} aria-label={t("保存")} onClick={commit}>
+            <Check size={13} />
+          </button>
+          <button type="button" className="icon-btn sm" title={t("取消")} aria-label={t("取消")} onClick={() => setEditing(false)}>
+            <X size={13} />
+          </button>
         </span>
       ) : (
         <>
           <span className="manage-names">
             <span className="clamp1">{zh ?? orig}</span>
-            <span className="manage-meta clamp1">{kindLabel(show)}{zh ? ` · ${orig}` : show.author && show.author !== show.title ? ` · ${show.author}` : ""}</span>
+            <span className="manage-meta clamp1">
+              {kindLabel(show)}
+              {zh ? ` · ${orig}` : show.author && show.author !== show.title ? ` · ${show.author}` : ""}
+            </span>
           </span>
-          <button type="button" className="icon-btn sm manage-edit" disabled={disabled} title={t("重命名")} aria-label={t("重命名")} onClick={startEdit}><Pencil size={13} /></button>
+          <button
+            type="button"
+            className="icon-btn sm manage-edit"
+            disabled={disabled}
+            title={t("重命名")}
+            aria-label={t("重命名")}
+            onClick={startEdit}
+          >
+            <Pencil size={13} />
+          </button>
         </>
       )}
     </label>

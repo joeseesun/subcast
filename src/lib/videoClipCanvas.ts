@@ -60,7 +60,12 @@ function getProbeCtx(): CanvasRenderingContext2D {
 }
 const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 
-const RATIO: Record<Exclude<ClipAspect, "source">, [number, number]> = { "9:16": [1080, 1920], "3:4": [1080, 1440], "1:1": [1080, 1080], "16:9": [1920, 1080] };
+const RATIO: Record<Exclude<ClipAspect, "source">, [number, number]> = {
+  "9:16": [1080, 1920],
+  "3:4": [1080, 1440],
+  "1:1": [1080, 1080],
+  "16:9": [1920, 1080],
+};
 
 export function fromOldLayout(l: ClipLayout | undefined): { aspect: ClipAspect; fit: ClipFit } {
   if (l === "portrait_fill") return { aspect: "9:16", fit: "fill" };
@@ -69,11 +74,25 @@ export function fromOldLayout(l: ClipLayout | undefined): { aspect: ClipAspect; 
 }
 
 /** Canvas size and picture box for an aspect, a fit and the source's size. */
-export function clipGeometry(aspect: ClipAspect, fit: ClipFit, srcW = 1920, srcH = 1080, cardCrop: CardCrop = "none", subsBelow = true): ClipGeometry {
-  const sw = srcW > 0 ? srcW : 1920, sh = srcH > 0 ? srcH : 1080;
+export function clipGeometry(
+  aspect: ClipAspect,
+  fit: ClipFit,
+  srcW = 1920,
+  srcH = 1080,
+  cardCrop: CardCrop = "none",
+  subsBelow = true,
+): ClipGeometry {
+  const sw = srcW > 0 ? srcW : 1920,
+    sh = srcH > 0 ? srcH : 1080;
   let W: number, H: number;
   if (aspect === "source") {
-    if (sw >= sh) { W = 1920; H = even((1920 * sh) / sw); } else { H = 1920; W = even((1920 * sw) / sh); }
+    if (sw >= sh) {
+      W = 1920;
+      H = even((1920 * sh) / sw);
+    } else {
+      H = 1920;
+      W = even((1920 * sw) / sh);
+    }
   } else [W, H] = RATIO[aspect];
   const vertical = H > W * 1.05;
   // Same shape as the source: nothing to fit.
@@ -83,9 +102,13 @@ export function clipGeometry(aspect: ClipAspect, fit: ClipFit, srcW = 1920, srcH
   const boxRatio = cardCrop === "4:3" ? 4 / 3 : cardCrop === "1:1" ? 1 : sw / sh;
   const cropBox = boxRatio < sw / sh - 0.01;
   const ratio = cropBox ? boxRatio : sw / sh;
-  let vw = W, vh = even(W / ratio);
+  let vw = W,
+    vh = even(W / ratio);
   const maxH = H * (vertical ? 0.62 : 0.72);
-  if (vh > maxH) { vh = even(maxH); vw = even(vh * ratio); }
+  if (vh > maxH) {
+    vh = even(maxH);
+    vw = even(vh * ratio);
+  }
   // Room above for the title and below for subtitles; with no subtitles of ours, title and picture are
   // centred together instead of leaving an empty band at the bottom.
   const free = H - vh;
@@ -190,7 +213,6 @@ function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: num
   else g.rect(x, y, w, h);
 }
 
-
 /** Lines for a title: at punctuation when that fits, else by width. 【】 marks are kept for highlighting. */
 function titleLines(g: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number): string[] {
   const plain = (x: string) => x.replace(/[【】]/g, "");
@@ -213,7 +235,10 @@ function titleLines(g: CanvasRenderingContext2D, text: string, maxW: number, max
     for (let k = 0; k < chars.length; k += per) out.push(chars.slice(k, k + per).join(""));
     // Keep 【…】 whole and closing punctuation off a line start.
     for (let k = 1; k < out.length; k++) {
-      while (NO_START.test(out[k]) && out[k].length > 1) { out[k - 1] += out[k][0]; out[k] = out[k].slice(1); }
+      while (NO_START.test(out[k]) && out[k].length > 1) {
+        out[k - 1] += out[k][0];
+        out[k] = out[k].slice(1);
+      }
     }
     if (out.every((l) => width(l) <= maxW)) return out;
   }
@@ -222,11 +247,19 @@ function titleLines(g: CanvasRenderingContext2D, text: string, maxW: number, max
 
 /** Draws a centered line where 【…】 parts take the accent colour. */
 function drawMarked(g: CanvasRenderingContext2D, line: string, cx: number, y: number, ink: string, accent: string, outline?: number) {
-  const parts = line.split(/(【[^】]*】?)/).filter(Boolean).map((p) => ({ text: p.replace(/[【】]/g, ""), hot: p.startsWith("【") }));
+  const parts = line
+    .split(/(【[^】]*】?)/)
+    .filter(Boolean)
+    .map((p) => ({ text: p.replace(/[【】]/g, ""), hot: p.startsWith("【") }));
   const total = parts.reduce((n, p) => n + g.measureText(p.text).width, 0);
   let x = cx - total / 2;
   for (const p of parts) {
-    if (outline) { g.lineJoin = "round"; g.lineWidth = outline; g.strokeStyle = "rgba(0,0,0,0.85)"; g.strokeText(p.text, x, y); }
+    if (outline) {
+      g.lineJoin = "round";
+      g.lineWidth = outline;
+      g.strokeStyle = "rgba(0,0,0,0.85)";
+      g.strokeText(p.text, x, y);
+    }
     g.fillStyle = p.hot ? accent : ink;
     g.fillText(p.text, x, y);
     x += g.measureText(p.text).width;
@@ -282,7 +315,8 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
       g.font = `600 ${kSize}px ${SANS}`;
       const label = kicker;
       const kw = g.measureText(label).width;
-      const padX = Math.round(16 * unit), bh = kSize + Math.round(14 * unit);
+      const padX = Math.round(16 * unit),
+        bh = kSize + Math.round(14 * unit);
       g.fillStyle = paper ? "rgba(217,72,15,0.1)" : "rgba(255,197,61,0.16)";
       roundRectPath(g, (W - kw) / 2 - padX, top, kw + padX * 2, bh, bh / 2);
       g.fill();
@@ -291,9 +325,15 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
       top += bh + Math.round(18 * unit);
     }
     g.font = `800 ${size}px ${SANS}`;
-    if (!paper) { g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 18 * unit; g.shadowOffsetY = 3 * unit; }
+    if (!paper) {
+      g.shadowColor = "rgba(0,0,0,0.5)";
+      g.shadowBlur = 18 * unit;
+      g.shadowOffsetY = 3 * unit;
+    }
     lines.forEach((ln, i) => drawMarked(g, ln, W / 2, top + size * 0.92 + i * lh, ink, accent));
-    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.shadowColor = "transparent";
+    g.shadowBlur = 0;
+    g.shadowOffsetY = 0;
   }
 
   // Bottom lines: where the episode came from, then the user's own brand.
@@ -302,7 +342,10 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
     const fs = Math.round(24 * unit);
     g.font = `500 ${fs}px ${SANS}`;
     let y = H - Math.round((vertical ? 92 : 44) * unit) - (foot.length - 1) * Math.round(fs * 1.6);
-    if (!card) { g.shadowColor = "rgba(0,0,0,0.7)"; g.shadowBlur = 8 * unit; }
+    if (!card) {
+      g.shadowColor = "rgba(0,0,0,0.7)";
+      g.shadowBlur = 8 * unit;
+    }
     foot.forEach((line, i) => {
       const l = wrapText(g, line, W - Math.round(160 * unit), 1)[0] ?? "";
       g.fillStyle = i === foot.length - 1 && brand ? (paper ? "rgba(20,20,22,0.72)" : "rgba(255,255,255,0.86)") : soft;
@@ -310,7 +353,8 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
       g.fillText(l, (W - g.measureText(l).width) / 2, y);
       y += Math.round(fs * 1.6);
     });
-    g.shadowColor = "transparent"; g.shadowBlur = 0;
+    g.shadowColor = "transparent";
+    g.shadowBlur = 0;
   }
 
   if (config.watermark && logo?.complete && logo.naturalWidth) {
@@ -324,7 +368,8 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
     const x = video.x + video.w - m - ls - 8 * unit - ww;
     const y = video.y + m + (card ? 0 : Math.round(H * (vertical ? 0.02 : 0)));
     g.globalAlpha = 0.82;
-    g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 6 * unit;
+    g.shadowColor = "rgba(0,0,0,0.45)";
+    g.shadowBlur = 6 * unit;
     g.save();
     roundRectPath(g, x, y, ls, ls, ls * 0.24);
     g.clip();
@@ -333,7 +378,8 @@ export function renderStaticOverlay(config: ClipVisualConfig): HTMLCanvasElement
     g.fillStyle = "#ffffff";
     g.fillText(word, x + ls + 8 * unit, y + ls / 2 + fs * 0.36);
     g.globalAlpha = 1;
-    g.shadowColor = "transparent"; g.shadowBlur = 0;
+    g.shadowColor = "transparent";
+    g.shadowBlur = 0;
   }
   return c;
 }
@@ -388,7 +434,8 @@ export function renderCueBand(cue: Pick<Cue, "orig" | "zh">, config: ClipVisualC
   // Below a card: align to top of the band; overlaid on video: anchor to bottom so cues share one baseline.
   const boxTop = sitsUnderCard ? padY : Math.max(padY, bandH - textH - padY);
   if (config.subStyle === "pill" && maxLineW > 0) {
-    const px = Math.round(30 * unit), py = Math.round(14 * unit);
+    const px = Math.round(30 * unit),
+      py = Math.round(14 * unit);
     const pw = Math.min(W - padX, maxLineW + px * 2);
     g.fillStyle = paper ? "rgba(255,255,255,0.94)" : "rgba(14,14,18,0.78)";
     roundRectPath(g, (W - pw) / 2, boxTop - py, pw, textH + py * 2, Math.round(18 * unit));
@@ -402,7 +449,12 @@ export function renderCueBand(cue: Pick<Cue, "orig" | "zh">, config: ClipVisualC
     g.font = `${weight} ${size}px ${SANS}`;
     const x = (W - g.measureText(ln).width) / 2;
     const base = curY + size * 0.92;
-    if (outline) { g.lineJoin = "round"; g.lineWidth = width * unit; g.strokeStyle = "rgba(0,0,0,0.9)"; g.strokeText(ln, x, base); }
+    if (outline) {
+      g.lineJoin = "round";
+      g.lineWidth = width * unit;
+      g.strokeStyle = "rgba(0,0,0,0.9)";
+      g.strokeText(ln, x, base);
+    }
     g.fillStyle = color;
     g.fillText(ln, x, base);
     curY += lh;

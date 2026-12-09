@@ -88,7 +88,12 @@ function patternList() {
     .map((key) => ({
       key,
       names: positional([...key.matchAll(/\{(\w*)\}/g)].map((m) => m[1])),
-      re: new RegExp(`^${key.split(/\{\w*\}/).map(esc).join("([\\s\\S]*?)")}$`),
+      re: new RegExp(
+        `^${key
+          .split(/\{\w*\}/)
+          .map(esc)
+          .join("([\\s\\S]*?)")}$`,
+      ),
     }));
   return patterns;
 }

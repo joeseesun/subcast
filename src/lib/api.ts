@@ -5,9 +5,29 @@ import type { Aligned, TimeMap } from "./timemap";
 
 /** A match inside one show: which part of the episode matched, a few words around it, and for subtitles the time. */
 /** One day-hour of listening to one episode (from the player; seeks don't count). */
-export interface ListenRow { day: string; hour: number; episodeId: string; showId: string; seconds: number; translated: boolean; showTitle: string; kind: string; cover: string; episodeTitle: string; video: boolean; duration: number; progress: number; published: number }
+export interface ListenRow {
+  day: string;
+  hour: number;
+  episodeId: string;
+  showId: string;
+  seconds: number;
+  translated: boolean;
+  showTitle: string;
+  kind: string;
+  cover: string;
+  episodeTitle: string;
+  video: boolean;
+  duration: number;
+  progress: number;
+  published: number;
+}
 
-export interface ShowHit { episode: Episode; field: "title" | "notes" | "transcript"; snippet: string; time?: number | null }
+export interface ShowHit {
+  episode: Episode;
+  field: "title" | "notes" | "transcript";
+  snippet: string;
+  time?: number | null;
+}
 
 export interface Show {
   id: string;
@@ -45,13 +65,62 @@ export interface Episode {
   watchedOverride?: "done" | "unseen" | null;
 }
 
-export interface Segment { start: number; end: number; text: string }
-export interface Transcript { episodeId: string; source: string; language: string; segments: Segment[] }
-export interface SearchResult { title: string; author: string; cover?: string; feedUrl: string; genre?: string; episodes?: number; /** "youtube" for a YouTube channel; absent for an Apple Podcasts show. */ source?: "youtube" }
-export interface ModelInfo { id: string; name: string; sizeMb: number; note: string; installed: boolean; /** Another app's copy, used in place (no download). */ from?: string | null }
-export interface Provider { id: string; name: string; protocol: "openai" | "anthropic" | "cli"; baseUrl: string; model: string; needsKey: boolean; keyUrl?: string; models?: string[]; group?: "relay" | "provider" | "local" | "cli" }
-export interface CloudAsr { id: string; name: string; note: string; protocol: "doubao" | "openai" | "deepseek"; baseUrl: string; model: string; models: string[]; keyUrl?: string; needsKey: boolean; chunkSecs?: number }
-export interface LocalTtsStatus { supported: boolean; runtime: boolean; models: { id: string; installed: boolean; bytes: number }[] }
+export interface Segment {
+  start: number;
+  end: number;
+  text: string;
+}
+export interface Transcript {
+  episodeId: string;
+  source: string;
+  language: string;
+  segments: Segment[];
+}
+export interface SearchResult {
+  title: string;
+  author: string;
+  cover?: string;
+  feedUrl: string;
+  genre?: string;
+  episodes?: number;
+  /** "youtube" for a YouTube channel; absent for an Apple Podcasts show. */ source?: "youtube";
+}
+export interface ModelInfo {
+  id: string;
+  name: string;
+  sizeMb: number;
+  note: string;
+  installed: boolean;
+  /** Another app's copy, used in place (no download). */ from?: string | null;
+}
+export interface Provider {
+  id: string;
+  name: string;
+  protocol: "openai" | "anthropic" | "cli";
+  baseUrl: string;
+  model: string;
+  needsKey: boolean;
+  keyUrl?: string;
+  models?: string[];
+  group?: "relay" | "provider" | "local" | "cli";
+}
+export interface CloudAsr {
+  id: string;
+  name: string;
+  note: string;
+  protocol: "doubao" | "openai" | "deepseek";
+  baseUrl: string;
+  model: string;
+  models: string[];
+  keyUrl?: string;
+  needsKey: boolean;
+  chunkSecs?: number;
+}
+export interface LocalTtsStatus {
+  supported: boolean;
+  runtime: boolean;
+  models: { id: string; installed: boolean; bytes: number }[];
+}
 export interface TtsRequest {
   engine: string;
   protocol: "edge" | "local" | "system" | "doubao" | "mimo" | "openai" | "qwen" | "minimax" | "elevenlabs" | "deepseek";
@@ -63,17 +132,60 @@ export interface TtsRequest {
   rate?: number;
   needsKey?: boolean;
 }
-export interface TtsResult { path: string; seconds: number }
-export interface SystemVoice { id: string; name: string; lang: string }
-export interface ChatMessage { role: "user" | "assistant"; content: string; /** Which model wrote an answer, for display. */ model?: string }
+export interface TtsResult {
+  path: string;
+  seconds: number;
+}
+export interface SystemVoice {
+  id: string;
+  name: string;
+  lang: string;
+}
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  /** Which model wrote an answer, for display. */ model?: string;
+}
 
 /** An episode saved for offline listening. */
-export interface Saved { episodeId: string; path: string; bytes: number; savedAt: number }
+export interface Saved {
+  episodeId: string;
+  path: string;
+  bytes: number;
+  savedAt: number;
+}
 
-export interface AsrEvent { episodeId: string; stage: "download" | "transcribe" | "segment" | "done" | "error"; progress: number; message?: string; segment?: Segment }
-export interface FfmpegStatus { installed: boolean; path?: string | null; hardwareH264: boolean }
-export interface PreparedClip { path: string; duration: number; /** Seconds before the clip in the file (stream copy from a keyframe). */ lead: number; width: number; height: number; hasBurnedSubtitles: boolean; cached: boolean; frames: string[]; bestFrame: number; /** Pauses (clip time), where "remove pauses" cuts. */ silences?: [number, number][]; /** Where the speaker sits over time: (clip time, 0–1 across). */ subjectTrack?: [number, number][] }
-export interface CueOverlay { start: number; end: number; y: number; pngBase64: string }
+export interface AsrEvent {
+  episodeId: string;
+  stage: "download" | "transcribe" | "segment" | "done" | "error";
+  progress: number;
+  message?: string;
+  segment?: Segment;
+}
+export interface FfmpegStatus {
+  installed: boolean;
+  path?: string | null;
+  hardwareH264: boolean;
+}
+export interface PreparedClip {
+  path: string;
+  duration: number;
+  /** Seconds before the clip in the file (stream copy from a keyframe). */ lead: number;
+  width: number;
+  height: number;
+  hasBurnedSubtitles: boolean;
+  cached: boolean;
+  frames: string[];
+  bestFrame: number;
+  /** Pauses (clip time), where "remove pauses" cuts. */ silences?: [number, number][];
+  /** Where the speaker sits over time: (clip time, 0–1 across). */ subjectTrack?: [number, number][];
+}
+export interface CueOverlay {
+  start: number;
+  end: number;
+  y: number;
+  pngBase64: string;
+}
 export interface RenderVideoClipRequest {
   rawPath: string;
   outputPath?: string | null;
@@ -104,8 +216,17 @@ export interface RenderVideoClipRequest {
   /** Smart framing: the crop follows the speaker along these (clip time, 0–1) points. */
   pan?: [number, number][];
 }
-export interface RenderVideoClipResult { videoPath: string; coverPath?: string | null; landscapeCoverPath?: string | null }
-export interface VideoClipProgress { jobId: string; stage: string; progress: number; message: string }
+export interface RenderVideoClipResult {
+  videoPath: string;
+  coverPath?: string | null;
+  landscapeCoverPath?: string | null;
+}
+export interface VideoClipProgress {
+  jobId: string;
+  stage: string;
+  progress: number;
+  message: string;
+}
 
 export const api = {
   addSubscription: (input: string) => invoke<{ show?: Show; episode?: Episode }>("add_subscription", { input }),
@@ -125,10 +246,12 @@ export const api = {
   youtubeChannelFeed: (videoId: string) => invoke<string>("youtube_channel_feed", { videoId }),
   loadTranscript: (episodeId: string) => invoke<Transcript | null>("load_transcript", { episodeId }),
   fetchOfficialTranscript: (episodeId: string) => invoke<Transcript | null>("fetch_official_transcript", { episodeId }),
-  transcribe: (episodeId: string, model: string, language: string, cloud?: CloudAsr) => invoke<Transcript>("transcribe", { episodeId, model, language, cloud: cloud ?? null }),
+  transcribe: (episodeId: string, model: string, language: string, cloud?: CloudAsr) =>
+    invoke<Transcript>("transcribe", { episodeId, model, language, cloud: cloud ?? null }),
   cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
   asrModels: () => invoke<ModelInfo[]>("asr_models"),
-  logListen: (episodeId: string, showId: string, seconds: number, translated: boolean) => invoke<void>("log_listen", { episodeId, showId, seconds, translated }),
+  logListen: (episodeId: string, showId: string, seconds: number, translated: boolean) =>
+    invoke<void>("log_listen", { episodeId, showId, seconds, translated }),
   listeningStats: (since: string) => invoke<ListenRow[]>("listening_stats", { since }),
   sharedTranscript: (episodeId: string) => invoke<Transcript | null>("shared_transcript", { episodeId }),
   /** The ids (of these) the shared library has subtitles for. */
@@ -164,7 +287,8 @@ export const api = {
   localTtsStatus: () => invoke<LocalTtsStatus>("local_tts_status"),
   localTtsInstall: (id: string, mirrorFirst: boolean) => invoke<void>("local_tts_install", { id, mirrorFirst }),
   localTtsDelete: (id: string) => invoke<void>("local_tts_delete", { id }),
-  youtubeStream: (videoId: string, mode: "native-hls" | "proxy-hls" | "mp4", fresh = false) => invoke<{ url: string; kind: "hls" | "mp4" }>("youtube_stream", { videoId, mode, fresh }),
+  youtubeStream: (videoId: string, mode: "native-hls" | "proxy-hls" | "mp4", fresh = false) =>
+    invoke<{ url: string; kind: "hls" | "mp4" }>("youtube_stream", { videoId, mode, fresh }),
   uiReady: () => invoke<{ shell: string; build: number | null }>("ui_ready"),
   shareTranslation: (episodeId: string, engine: string, model: string) => invoke<string>("share_translation", { episodeId, engine, model }),
   exportOpml: () => invoke<string>("export_opml"),
@@ -183,13 +307,17 @@ export const api = {
   shadowHear: (model: string, language: string) => invoke<string>("shadow_hear", { model, language }),
   openMicSettings: () => invoke<void>("open_mic_settings"),
   youtubeTracks: (episodeId: string) => invoke<{ language: string; auto: boolean }[]>("youtube_tracks", { episodeId }),
-  useYoutubeTrack: (episodeId: string, language: string, auto: boolean) => invoke<Transcript>("use_youtube_track", { episodeId, language, auto }),
+  useYoutubeTrack: (episodeId: string, language: string, auto: boolean) =>
+    invoke<Transcript>("use_youtube_track", { episodeId, language, auto }),
   translateTexts: (texts: string[], target = "zh-CN") => invoke<string[]>("translate_texts", { texts, target }),
   downloadEpisode: (episodeId: string) => invoke<Saved>("download_episode", { episodeId }),
   listDownloads: () => invoke<Saved[]>("list_downloads"),
   deleteDownload: (episodeId: string) => invoke<void>("delete_download", { episodeId }),
   clearDownloads: () => invoke<void>("clear_downloads"),
-  storageInfo: () => invoke<{ downloads: number; models: number; library: number; temp: number; audioCache: number; ttsCache?: number; ttsModels?: number }>("storage_info"),
+  storageInfo: () =>
+    invoke<{ downloads: number; models: number; library: number; temp: number; audioCache: number; ttsCache?: number; ttsModels?: number }>(
+      "storage_info",
+    ),
   alignAudio: (episodeId: string, force: boolean, model?: string) => invoke<Aligned>("align_audio", { episodeId, force, model }),
   saveTimeMap: (episodeId: string, map: TimeMap) => invoke<void>("save_time_map", { episodeId, map }),
   listAudioCache: () => invoke<Saved[]>("list_audio_cache"),
@@ -202,7 +330,8 @@ export const api = {
   /** Resolves the video's download addresses in the background, so cutting a clip starts downloading at once. */
   videoClipWarm: (videoId: string, ranges?: [number, number][]) => invoke<void>("video_clip_warm", { videoId, ranges: ranges ?? null }),
   /** One stretch, or (with `ranges`) several cut together in order. */
-  videoClipPrepare: (jobId: string, videoId: string, start: number, end: number, ranges?: [number, number][]) => invoke<PreparedClip>("video_clip_prepare", { jobId, videoId, start, end, ranges: ranges ?? null }),
+  videoClipPrepare: (jobId: string, videoId: string, start: number, end: number, ranges?: [number, number][]) =>
+    invoke<PreparedClip>("video_clip_prepare", { jobId, videoId, start, end, ranges: ranges ?? null }),
   videoClipRender: (jobId: string, req: RenderVideoClipRequest) => invoke<RenderVideoClipResult>("video_clip_render", { jobId, req }),
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
 };
@@ -232,7 +361,11 @@ export async function llmChat(opts: {
     unlisten = await listen<{ requestId: string; delta: string }>("llm", (ev) => {
       if (ev.payload.requestId !== requestId) return;
       full += ev.payload.delta;
-      if (!pending) pending = window.setTimeout(() => { pending = 0; opts.onDelta!(full); }, 40);
+      if (!pending)
+        pending = window.setTimeout(() => {
+          pending = 0;
+          opts.onDelta!(full);
+        }, 40);
     });
   }
   const abort = () => void api.cancelJob(requestId);
@@ -250,7 +383,10 @@ export async function llmChat(opts: {
     });
   } finally {
     // The last pieces go out now, before the caller sees the result (it keeps them if the reply fails).
-    if (pending) { window.clearTimeout(pending); opts.onDelta?.(full); }
+    if (pending) {
+      window.clearTimeout(pending);
+      opts.onDelta?.(full);
+    }
     unlisten?.();
     opts.signal?.removeEventListener("abort", abort);
   }
@@ -259,7 +395,18 @@ export async function llmChat(opts: {
 /** The error as it came, for matching on its wording; show it with errorText (or tr). */
 export const rawErrorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));
 /** YouTube's "confirm you're not a bot" check, as the backend words it (asr.rs with_bot_fallback). */
-export interface AnkiNote { id: string; word: string; ipa: string; meaning: string; context: string; sentence: string; translation: string; source: string; tags: string; clip: string | null }
+export interface AnkiNote {
+  id: string;
+  word: string;
+  ipa: string;
+  meaning: string;
+  context: string;
+  sentence: string;
+  translation: string;
+  source: string;
+  tags: string;
+  clip: string | null;
+}
 
 export const isBotCheck = (m: string) => m.includes("YouTube 要求验证「不是机器人」"); // i18n-ignore (matches the backend's text)
 /** The browser keeps its cookies encrypted for itself (Chrome on Windows), so borrowing its sign-in can't work. */

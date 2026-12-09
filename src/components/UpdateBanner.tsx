@@ -14,8 +14,12 @@ export function UpdateBanner() {
         <p className="update-title">{t("更新没有完成")}</p>
         <p className="muted small">{error}</p>
       </div>
-      <button className="btn sm" onClick={() => void openUrl(DOWNLOAD_PAGE)}>{t("去官网下载")}</button>
-      <button className="icon-btn" title={t("稍后")} onClick={dismissUpdate}><X size={14} /></button>
+      <button className="btn sm" onClick={() => void openUrl(DOWNLOAD_PAGE)}>
+        {t("去官网下载")}
+      </button>
+      <button className="icon-btn" title={t("稍后")} onClick={dismissUpdate}>
+        <X size={14} />
+      </button>
     </div>
   );
 }

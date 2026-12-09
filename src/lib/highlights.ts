@@ -24,7 +24,12 @@ export interface HighlightClip {
   parts?: ClipPart[];
 }
 
-export interface ClipPart { startIdx: number; endIdx: number; start: number; end: number }
+export interface ClipPart {
+  startIdx: number;
+  endIdx: number;
+  start: number;
+  end: number;
+}
 
 /** Several highlights as one montage, in time order, led by the best one's title and cover lines. */
 export function montageClip(clips: HighlightClip[]): HighlightClip {
@@ -130,11 +135,7 @@ export function snapClipBounds(
 }
 
 /** Maps a timestamp (and optional end timestamp) to a snapped segment index range. */
-export function rangeFromClock(
-  segments: Segment[],
-  startSec: number,
-  endSec?: number,
-): { startIdx: number; endIdx: number } {
+export function rangeFromClock(segments: Segment[], startSec: number, endSec?: number): { startIdx: number; endIdx: number } {
   if (!segments.length) return { startIdx: 0, endIdx: 0 };
   let startIdx = segments.findIndex((s) => s.end > startSec);
   if (startIdx < 0) startIdx = segments.length - 1;
@@ -164,9 +165,7 @@ export function createManualClip(
     .slice(0, 3)
     .join(" ");
   const link = ep.videoId ? `https://www.youtube.com/watch?v=${ep.videoId}&t=${Math.floor(start)}s` : ep.link;
-  const shareCopy = [`「${title}」`, body.slice(0, 140), ep.showTitle ? `— ${ep.showTitle}` : "", link || ""]
-    .filter(Boolean)
-    .join("\n");
+  const shareCopy = [`「${title}」`, body.slice(0, 140), ep.showTitle ? `— ${ep.showTitle}` : "", link || ""].filter(Boolean).join("\n");
   return {
     id: `manual-${startIdx}-${endIdx}`,
     title,
@@ -187,11 +186,7 @@ interface WindowRange {
   rowsText: string;
 }
 
-export function buildHighlightWindows(
-  segments: Segment[],
-  zh: (string | null | undefined)[] | undefined,
-  isLocal: boolean,
-): WindowRange[] {
+export function buildHighlightWindows(segments: Segment[], zh: (string | null | undefined)[] | undefined, isLocal: boolean): WindowRange[] {
   if (!segments.length) return [];
   // Smaller windows read more closely and leave a thinking model room to answer; they run in parallel.
   const windowSec = isLocal ? 20 * 60 : 30 * 60;
@@ -238,11 +233,7 @@ const OUTPUT_LANG: Record<Lang, string> = {
   ja: "日本語",
 };
 
-function buildHighlightSystem(
-  ep: Pick<Episode, "title" | "showTitle">,
-  profile: DurationProfile,
-  intent?: string,
-): string {
+function buildHighlightSystem(ep: Pick<Episode, "title" | "showTitle">, profile: DurationProfile, intent?: string): string {
   const outLang = OUTPUT_LANG[lang()];
   const intentRule = intent?.trim()
     ? `\n\n用户定向找片需求（最高优先级，重点围绕该方向挑选与排序）：\n<user_intent>\n${intent.trim()}\n</user_intent>`
@@ -285,7 +276,9 @@ function buildHighlightSystem(
 
 export function parseHighlightsJson(raw: string): Array<Record<string, unknown>> {
   const clean = raw.replace(/^```(?:json)?\s*|\s*```$/gm, "").trim();
-  try { return parseWhole(clean); } catch (e) {
+  try {
+    return parseWhole(clean);
+  } catch (e) {
     // Cut off mid-answer: keep the clips that did arrive whole.
     const salvaged = salvageClips(clean);
     if (salvaged.length) return salvaged;
@@ -297,14 +290,28 @@ export function parseHighlightsJson(raw: string): Array<Record<string, unknown>>
 export function salvageClips(text: string): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = [];
   const open = text.indexOf("[");
-  let depth = 0, start = -1, inStr = false, esc = false;
+  let depth = 0,
+    start = -1,
+    inStr = false,
+    esc = false;
   for (let i = open >= 0 ? open + 1 : 0; i < text.length; i++) {
     const c = text[i];
-    if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
     if (c === '"') inStr = true;
-    else if (c === "{") { if (depth++ === 0) start = i; }
-    else if (c === "}" && depth > 0 && --depth === 0 && start >= 0) {
-      try { const o = JSON.parse(text.slice(start, i + 1)); if (o && typeof o === "object" && "startIdx" in o) out.push(o); } catch { /* skip */ }
+    else if (c === "{") {
+      if (depth++ === 0) start = i;
+    } else if (c === "}" && depth > 0 && --depth === 0 && start >= 0) {
+      try {
+        const o = JSON.parse(text.slice(start, i + 1));
+        if (o && typeof o === "object" && "startIdx" in o) out.push(o);
+      } catch {
+        /* skip */
+      }
       start = -1;
     }
   }
@@ -360,20 +367,24 @@ export async function extractHighlights(opts: {
   const candidates: HighlightClip[] = [];
   // One window: a quick (no deep thinking) request; if the answer runs out of room or isn't JSON, once more
   // with twice the room. A window that still fails is skipped, so one bad stretch doesn't lose the episode.
-  const ask = async (w: WindowRange, maxTokens: number) => parseHighlightsJson(await llmChat({
-    provider,
-    system,
-    messages: [{ role: "user", content: w.rowsText }],
-    maxTokens,
-    jsonMode: provider.protocol === "openai",
-    quick: true,
-    signal,
-  }));
+  const ask = async (w: WindowRange, maxTokens: number) =>
+    parseHighlightsJson(
+      await llmChat({
+        provider,
+        system,
+        messages: [{ role: "user", content: w.rowsText }],
+        maxTokens,
+        jsonMode: provider.protocol === "openai",
+        quick: true,
+        signal,
+      }),
+    );
   const runWindow = async (w: WindowRange) => {
     if (signal?.aborted) throw new Error(t("（已停止）"));
     let items: Array<Record<string, unknown>>;
-    try { items = await ask(w, 6000); }
-    catch (e) {
+    try {
+      items = await ask(w, 6000);
+    } catch (e) {
       if (signal?.aborted) throw e;
       items = await ask(w, 16000);
     }
@@ -385,16 +396,29 @@ export async function extractHighlights(opts: {
       const snapped = snapClipBounds(segments, sRaw, eRaw);
       const dur = snapped.end - snapped.start;
       if (dur < Math.min(12, profile.minSec * 0.5) || dur > profile.maxSec * 1.5) continue;
-      const title = String(item.title ?? "").replace(/[*_`#]+/g, "").trim();
+      const title = String(item.title ?? "")
+        .replace(/[*_`#]+/g, "")
+        .trim();
       if (!title) continue;
-      const coverHook = String(item.coverHook ?? "").replace(/[*_`#]+/g, "").trim() || undefined;
-      const coverSub = String(item.coverSub ?? "").replace(/[*_`#]+/g, "").trim() || undefined;
+      const coverHook =
+        String(item.coverHook ?? "")
+          .replace(/[*_`#]+/g, "")
+          .trim() || undefined;
+      const coverSub =
+        String(item.coverSub ?? "")
+          .replace(/[*_`#]+/g, "")
+          .trim() || undefined;
       const reason = String(item.reason ?? "").trim();
       const shareCopy = String(item.shareCopy ?? "").trim() || `${title}\n${ep.link ?? ""}`.trim();
       const articleCopy = String(item.articleCopy ?? "").trim() || undefined;
       const rawScore = Number(item.score);
       const score = Number.isFinite(rawScore) ? Math.max(1, Math.min(99, Math.round(rawScore <= 1 ? rawScore * 100 : rawScore))) : 80;
-      const tags = Array.isArray(item.tags) ? item.tags.map((x) => String(x).trim()).filter(Boolean).slice(0, 4) : [];
+      const tags = Array.isArray(item.tags)
+        ? item.tags
+            .map((x) => String(x).trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        : [];
       candidates.push({
         id: `hl-${snapped.startIdx}-${snapped.endIdx}`,
         title,
@@ -418,8 +442,12 @@ export async function extractHighlights(opts: {
   const worker = async () => {
     while (next < windows.length) {
       const w = windows[next++];
-      try { await runWindow(w); }
-      catch (e) { if (signal?.aborted) throw e; errors.push(e); }
+      try {
+        await runWindow(w);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        errors.push(e);
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(isLocal ? 1 : 3, windows.length) }, worker));
@@ -467,7 +495,11 @@ export async function loadHighlights(episodeId: string) {
   const raw = await api.getBlob(episodeId, "highlights").catch(() => null);
   let bundle: HighlightBundle | null = null;
   if (raw) {
-    try { bundle = JSON.parse(raw) as HighlightBundle; } catch { bundle = null; }
+    try {
+      bundle = JSON.parse(raw) as HighlightBundle;
+    } catch {
+      bundle = null;
+    }
   }
   useHighlights.setState((s) => ({ bundles: { ...s.bundles, [episodeId]: bundle } }));
 }
@@ -547,8 +579,16 @@ export function previewEpisodeRange(ep: Episode, start: number, end: number) {
 
   const startedAt = Date.now();
   previewUnwatch = useStore.subscribe((st, prev) => {
-    if (mine !== previewTurn) { previewUnwatch?.(); previewUnwatch = null; return; }
-    if (st.current?.id !== ep.id) { previewUnwatch?.(); previewUnwatch = null; return; }
+    if (mine !== previewTurn) {
+      previewUnwatch?.();
+      previewUnwatch = null;
+      return;
+    }
+    if (st.current?.id !== ep.id) {
+      previewUnwatch?.();
+      previewUnwatch = null;
+      return;
+    }
     const elapsed = Date.now() - startedAt;
     const over = st.time >= stopAt && elapsed > 600;
     const userPaused = prev.playing && !st.playing && elapsed > 1500;
@@ -588,10 +628,14 @@ export async function polishClipCopy(opts: {
   if (!ready || !provider?.model) {
     throw Object.assign(new Error(t("请先在设置里连接 AI 模型")), { setup: true });
   }
-  const lines = ranges.map((r) => segments
-    .slice(r.startIdx, r.endIdx + 1)
-    .map((s, k) => `${clock(s.start)} | ${s.text}${zh?.[r.startIdx + k] ? ` ｜ ${zh[r.startIdx + k]}` : ""}`)
-    .join("\n")).join("\n……\n");
+  const lines = ranges
+    .map((r) =>
+      segments
+        .slice(r.startIdx, r.endIdx + 1)
+        .map((s, k) => `${clock(s.start)} | ${s.text}${zh?.[r.startIdx + k] ? ` ｜ ${zh[r.startIdx + k]}` : ""}`)
+        .join("\n"),
+    )
+    .join("\n……\n");
   const outLang = OUTPUT_LANG[lang()];
   // i18n-ignore-start (prompt sent to the model)
   const system = `你是顶级播客内容包装主编，请为这段播客切片提炼高点击、高传播的封面标题与全平台发布文案。
@@ -610,25 +654,37 @@ export async function polishClipCopy(opts: {
 {"title":"...","coverHook":"...","coverSub":"...","shareCopy":"...","articleCopy":"..."}`;
   // i18n-ignore-end
 
-  const once = (maxTokens: number) => llmChat({
-    provider,
-    system,
-    messages: [{ role: "user", content: opts.previous?.trim()
-      ? `${lines}\n\n---\n上一版文案（这次换一个切入角度和写法，标题、开头和正文都不要与它雷同）：\n${opts.previous.trim()}` // i18n-ignore (prompt)
-      : lines }],
-    maxTokens,
-    jsonMode: provider.protocol === "openai",
-    quick: true,
-    signal,
-  });
+  const once = (maxTokens: number) =>
+    llmChat({
+      provider,
+      system,
+      messages: [
+        {
+          role: "user",
+          content: opts.previous?.trim()
+            ? `${lines}\n\n---\n上一版文案（这次换一个切入角度和写法，标题、开头和正文都不要与它雷同）：\n${opts.previous.trim()}` // i18n-ignore (prompt)
+            : lines,
+        },
+      ],
+      maxTokens,
+      jsonMode: provider.protocol === "openai",
+      quick: true,
+      signal,
+    });
   // A thinking model that spends the budget before answering gets one more try with room to spare.
-  const raw = await once(3000).catch((e) => { if (signal?.aborted) throw e; return once(10000); });
+  const raw = await once(3000).catch((e) => {
+    if (signal?.aborted) throw e;
+    return once(10000);
+  });
   const clean = raw.replace(/^```(?:json)?\s*|\s*```$/gm, "").trim();
   const a = clean.indexOf("{");
   const b = clean.lastIndexOf("}");
   if (a < 0 || b < a) throw new Error(t("模型没有返回 JSON"));
   const v = JSON.parse(clean.slice(a, b + 1)) as Record<string, unknown>;
-  const str = (k: string) => String(v[k] ?? "").replace(/[*_`#]+/g, "").trim();
+  const str = (k: string) =>
+    String(v[k] ?? "")
+      .replace(/[*_`#]+/g, "")
+      .trim();
   return {
     title: str("title") || ep.title.slice(0, 22),
     coverHook: str("coverHook") || str("title") || ep.title.slice(0, 18),
@@ -685,13 +741,10 @@ export function buildPlatformPost(
   if (platform === "article") {
     const lead = articleCopy?.trim() || shareCopy?.trim() || coverSub?.trim() || "";
     const quoteBlock = quotes.length ? `**${t("片段原话精选")}**\n\n${quotes.join("\n\n")}` : "";
-    const foot = [
-      `${t("出处")}：${showLabel}《${ep.title}》（${clock(clipStart)}）`,
-      url ? `${t("原片链接")}：${url}` : "",
-    ].filter(Boolean).join("\n");
-    return [`# ${cleanHook}`, coverSub?.trim() ? `*${coverSub.trim()}*` : "", lead, quoteBlock, foot]
+    const foot = [`${t("出处")}：${showLabel}《${ep.title}》（${clock(clipStart)}）`, url ? `${t("原片链接")}：${url}` : ""]
       .filter(Boolean)
-      .join("\n\n");
+      .join("\n");
+    return [`# ${cleanHook}`, coverSub?.trim() ? `*${coverSub.trim()}*` : "", lead, quoteBlock, foot].filter(Boolean).join("\n\n");
   }
 
   // social (X / WeChat Moments)
@@ -701,5 +754,7 @@ export function buildPlatformPost(
     coverSub?.trim() || shareCopy?.split("\n")[0]?.trim() || "",
     snippet ? `“${snippet}”` : "",
     [showLabel ? `${showLabel}${ep.title}` : ep.title, url].filter(Boolean).join("\n"),
-  ].filter(Boolean).join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

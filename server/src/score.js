@@ -79,10 +79,5 @@ export function scoreOf(v, refDuration) {
 
 // Best first: score, then votes, then newest.
 export function compareRank(a, b) {
-  return (
-    b.score - a.score ||
-    b.votes - a.votes ||
-    b.createdAt - a.createdAt ||
-    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
-  );
+  return b.score - a.score || b.votes - a.votes || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 }

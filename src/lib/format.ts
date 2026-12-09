@@ -2,7 +2,9 @@ import { lang, t } from "./i18n";
 
 export function clock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const h = Math.floor(total / 3600),
+    m = Math.floor((total % 3600) / 60),
+    s = total % 60;
   return (h ? `${h}:${String(m).padStart(2, "0")}` : String(m)) + ":" + String(s).padStart(2, "0");
 }
 
@@ -20,13 +22,18 @@ export function duration(seconds?: number): string {
 
 export function date(ms?: number): string {
   if (!ms) return "";
-  const d = new Date(ms), now = new Date();
+  const d = new Date(ms),
+    now = new Date();
   const days = Math.floor((now.getTime() - d.getTime()) / 86400000);
   if (days < 1 && d.getDate() === now.getDate()) return t("今天");
   if (days < 2) return t("昨天");
   if (days < 7) return t("{days} 天前", { days });
   const thisYear = d.getFullYear() === now.getFullYear();
-  if (lang() !== "zh-CN") return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "numeric", day: "numeric" }).format(d);
+  if (lang() !== "zh-CN")
+    return new Intl.DateTimeFormat(
+      lang(),
+      thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "numeric", day: "numeric" },
+    ).format(d);
   return thisYear ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; // i18n-ignore
 }
 
@@ -38,7 +45,10 @@ export function monthName(m: number, spaced = false): string {
 
 /** A month as a heading: 「3 月」 / 「2025 年 3 月」 in Simplified Chinese, the locale's long form elsewhere ("March 2025"). */
 export function monthLabel(m: number, year?: number): string {
-  if (lang() !== "zh-CN") return new Intl.DateTimeFormat(lang(), year ? { year: "numeric", month: "long" } : { month: "long" }).format(new Date(year ?? 2000, m - 1, 1));
+  if (lang() !== "zh-CN")
+    return new Intl.DateTimeFormat(lang(), year ? { year: "numeric", month: "long" } : { month: "long" }).format(
+      new Date(year ?? 2000, m - 1, 1),
+    );
   return year ? `${year} 年 ${m} 月` : `${m} 月`; // i18n-ignore
 }
 

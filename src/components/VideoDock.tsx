@@ -11,8 +11,16 @@ import { useLayout } from "../lib/layout";
 import { useStore } from "../store";
 import { t } from "../lib/i18n";
 
-interface Slot { ep: Episode; el: HTMLElement; overlay?: React.ReactNode; onUnplayable?: () => void }
-interface Dock { slot: Slot | null; /** The episode playing in the floating window after its page closed. */ floating: { ep: Episode; overlay?: React.ReactNode } | null }
+interface Slot {
+  ep: Episode;
+  el: HTMLElement;
+  overlay?: React.ReactNode;
+  onUnplayable?: () => void;
+}
+interface Dock {
+  slot: Slot | null;
+  /** The episode playing in the floating window after its page closed. */ floating: { ep: Episode; overlay?: React.ReactNode } | null;
+}
 export const useVideoDock = create<Dock>(() => ({ slot: null, floating: null }));
 
 /** The episode page's place for its video. Leaving the page while it plays keeps it playing, floating. */
@@ -27,7 +35,9 @@ export function VideoSlot({ ep, overlay, onUnplayable }: Omit<Slot, "el">) {
       useVideoDock.setState((d) => (d.slot?.el === el ? { slot: null, floating: playing ? { ep, overlay } : null } : d));
     };
   }, [ep.id]);
-  useEffect(() => { useVideoDock.setState((d) => (d.slot?.el === ref.current ? { slot: { ...d.slot!, overlay, onUnplayable } } : d)); }, [overlay, onUnplayable]);
+  useEffect(() => {
+    useVideoDock.setState((d) => (d.slot?.el === ref.current ? { slot: { ...d.slot!, overlay, onUnplayable } } : d));
+  }, [overlay, onUnplayable]);
   return <div className="video-slot" ref={ref} />;
 }
 
@@ -42,14 +52,19 @@ export function VideoDock() {
   useEffect(() => {
     const b = box.current;
     if (!b) return;
-    if (!slot) { b.removeAttribute("style"); return; }
+    if (!slot) {
+      b.removeAttribute("style");
+      return;
+    }
     const scroller = slot.el.closest(".ep-left") as HTMLElement | null;
-    let raf = 0, last = "";
+    let raf = 0,
+      last = "";
     const sync = () => {
       raf = 0;
       const r = slot.el.getBoundingClientRect();
       const c = (scroller ?? document.body).getBoundingClientRect();
-      const top = Math.max(0, c.top - r.top), bottom = Math.max(0, r.bottom - c.bottom);
+      const top = Math.max(0, c.top - r.top),
+        bottom = Math.max(0, r.bottom - c.bottom);
       const key = `${r.left},${r.top},${r.width},${r.height},${top},${bottom}`;
       if (key === last) return;
       last = key;
@@ -61,7 +76,9 @@ export function VideoDock() {
         clipPath: top || bottom ? `inset(${top}px 0 ${bottom}px 0 round 12px)` : "",
       });
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(sync); };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
     sync();
     const ro = new ResizeObserver(schedule);
     ro.observe(slot.el);
@@ -70,13 +87,15 @@ export function VideoDock() {
       ro.observe(scroller);
       for (const child of scroller.children) ro.observe(child);
     }
-    const mo = scroller ? new MutationObserver((muts) => {
-      for (const m of muts) {
-        for (const n of m.addedNodes) if (n instanceof Element) ro.observe(n);
-        for (const n of m.removedNodes) if (n instanceof Element) ro.unobserve(n);
-      }
-      schedule();
-    }) : null;
+    const mo = scroller
+      ? new MutationObserver((muts) => {
+          for (const m of muts) {
+            for (const n of m.addedNodes) if (n instanceof Element) ro.observe(n);
+            for (const n of m.removedNodes) if (n instanceof Element) ro.unobserve(n);
+          }
+          schedule();
+        })
+      : null;
     mo?.observe(scroller!, { childList: true });
     scroller?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
@@ -93,17 +112,31 @@ export function VideoDock() {
 
   // A floating video that is paused for good (ended, or another episode took over) goes away.
   const current = useStore((s) => s.current);
-  useEffect(() => { if (floating && current?.id !== floating.ep.id) useVideoDock.setState({ floating: null }); }, [current?.id]);
+  useEffect(() => {
+    if (floating && current?.id !== floating.ep.id) useVideoDock.setState({ floating: null });
+  }, [current?.id]);
 
   if (!ep) return null;
-  const close = () => { useStore.getState().player?.toggle(); useVideoDock.setState({ floating: null }); };
+  const close = () => {
+    useStore.getState().player?.toggle();
+    useVideoDock.setState({ floating: null });
+  };
   return (
     <div ref={box} className={`video-dock ${slot ? "docked" : "floating"} ${theater ? "theater-host" : ""}`}>
       <YouTubePlayer key={ep.id} ep={ep} overlay={slot?.overlay ?? floating?.overlay} onUnplayable={slot?.onUnplayable} />
       {!slot && (
         <div className="video-float-bar">
-          <button className="icon-btn sm" title={t("回到这一集")} aria-label={t("回到这一集")} onClick={() => useStore.getState().openEpisode(ep)}><ExternalLink size={14} /></button>
-          <button className="icon-btn sm" title={t("停止播放并关闭")} aria-label={t("停止播放并关闭")} onClick={close}><X size={14} /></button>
+          <button
+            className="icon-btn sm"
+            title={t("回到这一集")}
+            aria-label={t("回到这一集")}
+            onClick={() => useStore.getState().openEpisode(ep)}
+          >
+            <ExternalLink size={14} />
+          </button>
+          <button className="icon-btn sm" title={t("停止播放并关闭")} aria-label={t("停止播放并关闭")} onClick={close}>
+            <X size={14} />
+          </button>
         </div>
       )}
     </div>

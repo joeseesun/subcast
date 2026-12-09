@@ -8,7 +8,12 @@ const CONTEXT = 6;
 
 /** The clip's start and end on a strip of its sentences (and a few either side), dragged by two handles that
  *  snap to sentence boundaries. The clip only changes when a handle is let go, so a drag doesn't refetch. */
-export function ClipRangeBar({ segments, startIdx, endIdx, onChange }: {
+export function ClipRangeBar({
+  segments,
+  startIdx,
+  endIdx,
+  onChange,
+}: {
   segments: Segment[];
   startIdx: number;
   endIdx: number;
@@ -39,7 +44,10 @@ export function ClipRangeBar({ segments, startIdx, endIdx, onChange }: {
     for (let i = lo; i <= hi; i++) {
       const edge = which === "start" ? segments[i].start : segments[i].end;
       const d = Math.abs(edge - at);
-      if (d < bestD) { bestD = d; best = i; }
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
     }
     return best;
   };

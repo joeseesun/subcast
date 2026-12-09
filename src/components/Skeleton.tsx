@@ -47,7 +47,9 @@ export function SkeletonArticle() {
       {[0, 1, 2].map((p) => (
         <div key={p} style={{ marginBottom: 22 }}>
           {p > 0 && <div className="sk sk-line lg" style={{ width: "46%", marginBottom: 12 }} />}
-          {[96, 100, 92, 98, 60].map((w, i) => <div key={i} className="sk sk-line" style={{ width: `${w - p * 3}%` }} />)}
+          {[96, 100, 92, 98, 60].map((w, i) => (
+            <div key={i} className="sk sk-line" style={{ width: `${w - p * 3}%` }} />
+          ))}
         </div>
       ))}
     </div>
@@ -68,7 +70,10 @@ export function SkeletonEpisode() {
             <div className="sk" style={{ height: 64, borderRadius: 14 }} />
           </section>
         </div>
-        <section className="ep-right"><div className="tabs" /><SkeletonLines /></section>
+        <section className="ep-right">
+          <div className="tabs" />
+          <SkeletonLines />
+        </section>
       </div>
     </div>
   );

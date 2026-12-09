@@ -2,7 +2,20 @@ import { useShallow } from "zustand/react/shallow";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, ExternalLink, Loader2, Maximize2, Minimize2, Pause, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Volume1,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { followVolume, gainOf, setLevel, toggleMute, useVolume } from "../lib/volume";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, browserLocked, isBotCheck, needsBrowserAccess, signInExpired, type Episode } from "../lib/api";
@@ -27,7 +40,10 @@ const SAVE_EVERY = 10;
 export function playSoon(id: string) {
   const s = useStore.getState();
   waiting(true);
-  if (s.current?.id === id && s.player) { s.player.play(); return; }
+  if (s.current?.id === id && s.player) {
+    s.player.play();
+    return;
+  }
   s.set({ playWhenReady: id });
 }
 useStore.subscribe((s, prev) => {
@@ -38,7 +54,10 @@ useStore.subscribe((s, prev) => {
     const { at } = s.seekWhenReady;
     const play = s.playWhenReady === s.current?.id;
     useStore.setState({ seekWhenReady: null, playWhenReady: null });
-    window.setTimeout(() => { p.seek(at); if (play) p.play(); }, 0);
+    window.setTimeout(() => {
+      p.seek(at);
+      if (play) p.play();
+    }, 0);
   } else if (s.playWhenReady && s.current?.id === s.playWhenReady) {
     useStore.setState({ playWhenReady: null });
     window.setTimeout(() => p.play(), 0);
@@ -48,29 +67,52 @@ useStore.subscribe((s, prev) => {
 // Videos whose owners forbid embedding, remembered so they go straight to the direct stream next time
 // instead of waiting for the embedded player to load and refuse.
 const BLOCKED_KEY = "subcast-yt-blocked";
-function blockedIds(): string[] { try { return JSON.parse(localStorage.getItem(BLOCKED_KEY) ?? "[]"); } catch { return []; } }
+function blockedIds(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(BLOCKED_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
 export const wasBlocked = (videoId?: string) => !!videoId && blockedIds().includes(videoId);
 function markBlocked(videoId?: string) {
   if (!videoId || wasBlocked(videoId)) return;
-  try { localStorage.setItem(BLOCKED_KEY, JSON.stringify([...blockedIds(), videoId].slice(-500))); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(BLOCKED_KEY, JSON.stringify([...blockedIds(), videoId].slice(-500)));
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 // Videos the listener switched to the original audio (YouTube's embedded player picks an AI dub by region or
 // language and has no audio menu here): played through the direct stream, which keeps only the original track.
 const ORIGINAL_KEY = "subcast-yt-original";
-function originalIds(): string[] { try { return JSON.parse(localStorage.getItem(ORIGINAL_KEY) ?? "[]"); } catch { return []; } }
+function originalIds(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(ORIGINAL_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
 export const wantsOriginalAudio = (videoId?: string) => !!videoId && originalIds().includes(videoId);
 /** Asks the video on screen to switch to its original audio (SubtitleTune's "换成原声"). */
 export function switchToOriginalAudio(videoId?: string) {
   if (!videoId) return;
   if (!wantsOriginalAudio(videoId)) {
-    try { localStorage.setItem(ORIGINAL_KEY, JSON.stringify([...originalIds(), videoId].slice(-500))); } catch { /* storage unavailable */ }
+    try {
+      localStorage.setItem(ORIGINAL_KEY, JSON.stringify([...originalIds(), videoId].slice(-500)));
+    } catch {
+      /* storage unavailable */
+    }
   }
   window.dispatchEvent(new CustomEvent("subcast-original-audio", { detail: videoId }));
 }
 
 /** Playback asked for, sound not there yet: the controls show it, and say more if it takes long. */
-export const waiting = (on: boolean) => { const s = useStore.getState(); if (on ? !s.loadingSince : s.loadingSince) s.set({ loadingSince: on ? Date.now() : null }); };
+export const waiting = (on: boolean) => {
+  const s = useStore.getState();
+  if (on ? !s.loadingSince : s.loadingSince) s.set({ loadingSince: on ? Date.now() : null });
+};
 let lastSaved = 0;
 // Listening time: wall-clock time while playing, at most 2 s per tick (a seek or a sleeping laptop adds
 // nothing), flushed every 20 s and on pause.
@@ -81,7 +123,10 @@ function flushHeard() {
 }
 export function noteListening(ep: Episode, playing: boolean) {
   const now = performance.now();
-  if (heard.id !== ep.id) { flushHeard(); heard = { id: ep.id, show: ep.showId, secs: 0, at: now, translated: false }; }
+  if (heard.id !== ep.id) {
+    flushHeard();
+    heard = { id: ep.id, show: ep.showId, secs: 0, at: now, translated: false };
+  }
   if (playing && heard.at) heard.secs += Math.min(2, (now - heard.at) / 1000);
   heard.at = playing ? now : 0;
   const subMode = subtitleModeFor(useStore.getState().settings, ep);
@@ -90,7 +135,10 @@ export function noteListening(ep: Episode, playing: boolean) {
 }
 
 /** The current episode's time map, when its subtitles were made from another cut of the audio. */
-const mapOf = (id: string) => { const a = useStore.getState().align; return a?.id === id ? a.map : null; };
+const mapOf = (id: string) => {
+  const a = useStore.getState().align;
+  return a?.id === id ? a.map : null;
+};
 
 /** `raw` is the audio element's clock; the store keeps subtitle time (src/lib/timemap.ts). Returns where the stretch
  *  only this audio has ends, while inside one. */
@@ -119,11 +167,17 @@ export function AudioEngine() {
   const [chosen, setChosen] = useState<{ id: string; src?: string } | null>(null);
   const src = audio ? (chosen?.id === audio.id ? chosen.src : audioSrc(audio)) : undefined;
   const setSrc = (s?: string) => audio && setChosen({ id: audio.id, src: s });
-  useEffect(() => { if (audio && chosen?.id !== audio.id) setSrc(src); }, [audio?.id]);
-  useEffect(() => { if (audio && saved && ref.current?.paused !== false) setSrc(audioSrc(audio)); }, [saved]);
+  useEffect(() => {
+    if (audio && chosen?.id !== audio.id) setSrc(src);
+  }, [audio?.id]);
+  useEffect(() => {
+    if (audio && saved && ref.current?.paused !== false) setSrc(audioSrc(audio));
+  }, [saved]);
   // Subtitles made from another cut of the episode (other ads, a re-edit): line them up with what plays.
   const hasSubtitles = useJobs((s) => !!(audio && s.transcripts[audio.id]?.segments.length));
-  useEffect(() => { if (audio && hasSubtitles) void alignCurrent(); }, [audio?.id, hasSubtitles]);
+  useEffect(() => {
+    if (audio && hasSubtitles) void alignCurrent();
+  }, [audio?.id, hasSubtitles]);
   // The map fits a downloaded copy: play that one now, from the same line.
   const alignPath = useStore((s) => (audio && s.align?.id === audio.id ? s.align.path : null));
   const resume = useRef(false);
@@ -143,19 +197,32 @@ export function AudioEngine() {
     const el = ref.current;
     if (!el || !audio) return;
     const handle = {
-      seek: (t: number) => { el.currentTime = toPlay(mapOf(audio.id), t); el.play().catch(() => {}); },
-      seekRaw: (t: number) => { el.currentTime = t; el.play().catch(() => {}); },
+      seek: (t: number) => {
+        el.currentTime = toPlay(mapOf(audio.id), t);
+        el.play().catch(() => {});
+      },
+      seekRaw: (t: number) => {
+        el.currentTime = t;
+        el.play().catch(() => {});
+      },
       toggle: () => (el.paused ? void el.play().catch(() => {}) : el.pause()),
       play: () => void el.play().catch(() => {}),
-      setRate: (r: number) => { el.playbackRate = r; },
+      setRate: (r: number) => {
+        el.playbackRate = r;
+      },
       episodeId: audio.id,
     };
     offerPlayer(handle);
     const offVolume = followVolume(el);
-    return () => { offVolume(); withdrawPlayer(handle); };
+    return () => {
+      offVolume();
+      withdrawPlayer(handle);
+    };
   }, [audio?.id]);
 
-  useEffect(() => { if (ref.current) ref.current.playbackRate = rate; }, [rate, audio?.id]);
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = rate;
+  }, [rate, audio?.id]);
 
   if (!audio || !src) return null;
   return (
@@ -172,7 +239,10 @@ export function AudioEngine() {
         carry.current = null;
         if (start > 5 && start < el.duration - 10) el.currentTime = start;
         track(audio, el.currentTime, el.duration);
-        if (resume.current) { resume.current = false; el.play().catch(() => {}); }
+        if (resume.current) {
+          resume.current = false;
+          el.play().catch(() => {});
+        }
       }}
       onTimeUpdate={(e) => {
         const el = e.currentTarget;
@@ -181,7 +251,10 @@ export function AudioEngine() {
         const gapEnd = track(audio, el.currentTime);
         if (gapEnd && useStore.getState().settings.skipAds && !el.paused) el.currentTime = gapEnd;
       }}
-      onPlay={() => { useStore.getState().set({ playing: true }); if (ref.current && ref.current.readyState < 3) waiting(true); }}
+      onPlay={() => {
+        useStore.getState().set({ playing: true });
+        if (ref.current && ref.current.readyState < 3) waiting(true);
+      }}
       onWaiting={() => waiting(true)}
       onPlaying={() => waiting(false)}
       onPause={(e) => {
@@ -193,16 +266,31 @@ export function AudioEngine() {
         notePlaybackProgress(audio, at, e.currentTarget.duration || audio.duration);
         if (saved && src !== audioSrc(audio)) setSrc(audioSrc(audio));
       }}
-      onEnded={(e) => { markEnded(audio, toContent(mapOf(audio.id), e.currentTarget.duration || e.currentTarget.currentTime).at); playNext(); }}
-      onError={() => { waiting(false); useStore.getState().notify(t("音频加载失败，可能是网络问题或地址已失效")); }}
+      onEnded={(e) => {
+        markEnded(audio, toContent(mapOf(audio.id), e.currentTarget.duration || e.currentTarget.currentTime).at);
+        playNext();
+      }}
+      onError={() => {
+        waiting(false);
+        useStore.getState().notify(t("音频加载失败，可能是网络问题或地址已失效"));
+      }}
     />
   );
 }
 
 /** Our subtitles replace YouTube's: turning the caption module off alone is not enough when the viewer has captions on. */
 function hideYouTubeCaptions(player: any) {
-  try { player.setOption?.("captions", "track", {}); } catch { /* module not loaded yet */ }
-  try { player.unloadModule?.("captions"); player.unloadModule?.("cc"); } catch { /* not loaded */ }
+  try {
+    player.setOption?.("captions", "track", {});
+  } catch {
+    /* module not loaded yet */
+  }
+  try {
+    player.unloadModule?.("captions");
+    player.unloadModule?.("cc");
+  } catch {
+    /* not loaded */
+  }
 }
 
 export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -220,28 +308,43 @@ export function YouTubePlayer({ ep, overlay, onUnplayable }: { ep: Episode; over
     setFallingBack(t("{reason}，正在改用直连播放…", { reason: why }));
     const off = listen<{ videoId: string; stage: string; progress: number }>("yt-stream", ({ payload: p }) => {
       if (p.videoId !== ep.videoId) return;
-      setFallingBack(p.stage === "tool"
-        ? t("首次使用，正在下载 YouTube 播放组件 {pct}%", { pct: Math.round(p.progress * 100) })
-        : t("{reason}，正在获取视频地址…", { reason: why }));
+      setFallingBack(
+        p.stage === "tool"
+          ? t("首次使用，正在下载 YouTube 播放组件 {pct}%", { pct: Math.round(p.progress * 100) })
+          : t("{reason}，正在获取视频地址…", { reason: why }),
+      );
     });
     // HLS where the WebView plays it (macOS); elsewhere HLS through the app's loopback proxy (hls.js), for HD.
     const nativeHls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
     // Play was pressed (or it was playing): the direct stream picks up where the embed left off.
-    const wanted = () => { const s = useStore.getState(); return s.current?.id === ep.id && (!!s.loadingSince || s.playWhenReady === ep.id || s.playing); };
+    const wanted = () => {
+      const s = useStore.getState();
+      return s.current?.id === ep.id && (!!s.loadingSince || s.playWhenReady === ep.id || s.playing);
+    };
     try {
       const stream = await api.youtubeStream(ep.videoId!, nativeHls ? "native-hls" : "proxy-hls");
       if (wanted()) useStore.getState().set({ playWhenReady: ep.id });
-      setNative(stream); setError(null);
-    }
-    catch (e) {
+      setNative(stream);
+      setError(null);
+    } catch (e) {
       if (useStore.getState().current?.id === ep.id) waiting(false);
       const msg = typeof e === "string" ? e : String((e as any)?.message ?? e);
       // YouTube wants a signed-in browser: ask once, here, instead of failing or silently falling back to audio.
-      if (isBotCheck(msg)) { setBotCheck(why); setBotWhy(browserLocked(msg) ? "locked" : signInExpired(msg) ? "expired" : "ask"); return; }
-      if (needsBrowserAccess(msg)) { setDenied(why); return; }
-      if (onUnplayable) onUnplayable(); else setError(t("{reason}。{detail}", { reason: why, detail: tr(msg) }));
+      if (isBotCheck(msg)) {
+        setBotCheck(why);
+        setBotWhy(browserLocked(msg) ? "locked" : signInExpired(msg) ? "expired" : "ask");
+        return;
+      }
+      if (needsBrowserAccess(msg)) {
+        setDenied(why);
+        return;
+      }
+      if (onUnplayable) onUnplayable();
+      else setError(t("{reason}。{detail}", { reason: why, detail: tr(msg) }));
+    } finally {
+      setFallingBack(null);
+      void off.then((f) => f());
     }
-    finally { setFallingBack(null); void off.then((f) => f()); }
   };
   // A saved address can go stale (network changed, YouTube expired it early): ask for a new one once, then try the MP4.
   const retried = useRef(false);
@@ -250,22 +353,43 @@ export function YouTubePlayer({ ep, overlay, onUnplayable }: { ep: Episode; over
   const failed = () => {
     // hls.js and the <video> element can both report the same failure.
     if (fetching.current) return;
-    const mode = native?.kind === "hls" && !retried.current ? (document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "" ? "native-hls" : "proxy-hls") : "mp4";
-    if (retried.current && native?.kind === "mp4") { if (mine()) waiting(false); return setError(t("视频地址失效，请稍后再试")); }
+    const mode =
+      native?.kind === "hls" && !retried.current
+        ? document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== ""
+          ? "native-hls"
+          : "proxy-hls"
+        : "mp4";
+    if (retried.current && native?.kind === "mp4") {
+      if (mine()) waiting(false);
+      return setError(t("视频地址失效，请稍后再试"));
+    }
     retried.current = true;
     fetching.current = true;
     // It was playing or about to: the new address carries on by itself.
     const s = useStore.getState();
     const resume = mine() && (s.playing || !!s.loadingSince);
-    void api.youtubeStream(ep.videoId!, mode, true)
-      .then((stream) => { if (resume) useStore.getState().set({ playWhenReady: ep.id }); setNative(stream); })
-      .catch((e) => { if (mine()) waiting(false); setError(tr(String(e?.message ?? e))); })
-      .finally(() => { fetching.current = false; });
+    void api
+      .youtubeStream(ep.videoId!, mode, true)
+      .then((stream) => {
+        if (resume) useStore.getState().set({ playWhenReady: ep.id });
+        setNative(stream);
+      })
+      .catch((e) => {
+        if (mine()) waiting(false);
+        setError(tr(String(e?.message ?? e)));
+      })
+      .finally(() => {
+        fetching.current = false;
+      });
   };
   const [botCheck, setBotCheck] = useState<string | null>(null);
   /** Why the check is being shown: never signed in, the browser's sign-in is unreadable, or SubCast's expired. */
   const [botWhy, setBotWhy] = useState<"ask" | "locked" | "expired">("ask");
-  const signIn = useYouTubeSignIn(() => { const why = botCheck ?? ""; setBotCheck(null); void fallback(why); });
+  const signIn = useYouTubeSignIn(() => {
+    const why = botCheck ?? "";
+    setBotCheck(null);
+    void fallback(why);
+  });
   /** macOS refused access to the browser's data; holds the reason to retry with. */
   const [denied, setDenied] = useState<string | null>(null);
   const [browser, setBrowser] = useState(useStore.getState().settings.ytCookiesBrowser || "chrome");
@@ -275,7 +399,12 @@ export function YouTubePlayer({ ep, overlay, onUnplayable }: { ep: Episode; over
     await useStore.getState().saveSettings({ ytCookiesBrowser: browser });
     void fallback(why);
   };
-  useEffect(() => { setNative(null); setError(null); setDenied(null); retried.current = false; }, [ep.id]);
+  useEffect(() => {
+    setNative(null);
+    setError(null);
+    setDenied(null);
+    retried.current = false;
+  }, [ep.id]);
   // Known to refuse embedding: skip the embedded player and fetch the direct stream right away.
   // A saved video plays from disk: no YouTube player to load, and it works offline.
   const [localBroken, setLocalBroken] = useState(false);
@@ -283,7 +412,9 @@ export function YouTubePlayer({ ep, overlay, onUnplayable }: { ep: Episode; over
   const saved = useOffline((s) => s.saved[ep.id]?.path);
   const localVideo = !localBroken && saved && /\.(mp4|m4v|mov|webm)$/i.test(saved) ? saved : undefined;
   const [direct, setDirect] = useState(() => wasBlocked(ep.videoId) || wantsOriginalAudio(ep.videoId));
-  useEffect(() => { if (direct && !localVideo) void fallback(wasBlocked(ep.videoId) ? t("作者限制了嵌入播放") : t("使用原声")); }, []);
+  useEffect(() => {
+    if (direct && !localVideo) void fallback(wasBlocked(ep.videoId) ? t("作者限制了嵌入播放") : t("使用原声"));
+  }, []);
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== ep.videoId || native || localVideo) return;
@@ -294,68 +425,152 @@ export function YouTubePlayer({ ep, overlay, onUnplayable }: { ep: Episode; over
     return () => window.removeEventListener("subcast-original-audio", on);
   }, [ep.videoId, native, localVideo]);
   // Have yt-dlp ready before it is needed: a first fallback would otherwise start with a 35 MB download.
-  useEffect(() => { void api.prepareYoutube().catch(() => {}); }, []);
+  useEffect(() => {
+    void api.prepareYoutube().catch(() => {});
+  }, []);
   const watchOnYouTube = () => {
-    const s = Math.floor(useStore.getState().current?.id === ep.id ? useStore.getState().time : ep.progress ?? 0);
+    const s = Math.floor(useStore.getState().current?.id === ep.id ? useStore.getState().time : (ep.progress ?? 0));
     void openUrl(`https://www.youtube.com/watch?v=${ep.videoId}${s > 5 ? `&t=${s}s` : ""}`);
   };
-  const openBtn = <button className="link-btn video-open" onClick={watchOnYouTube}><ExternalLink size={13} /> {t("在 YouTube 打开")}</button>;
+  const openBtn = (
+    <button className="link-btn video-open" onClick={watchOnYouTube}>
+      <ExternalLink size={13} /> {t("在 YouTube 打开")}
+    </button>
+  );
   const fullscreen = () => toggleTheater();
   const theater = useStore((s) => s.theater);
   // Leaving the episode leaves full screen too.
-  useEffect(() => () => { if (useStore.getState().theater) toggleTheater(false); }, []);
+  useEffect(
+    () => () => {
+      if (useStore.getState().theater) toggleTheater(false);
+    },
+    [],
+  );
   // In full screen the controls show while the mouse moves and fade after 2.5 s of stillness.
   const [idle, setIdle] = useState(false);
   useEffect(() => {
     if (!theater) return;
     let timer = window.setTimeout(() => setIdle(true), 2500);
-    const wake = () => { setIdle(false); window.clearTimeout(timer); timer = window.setTimeout(() => setIdle(true), 2500); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); toggleTheater(false); } };
+    const wake = () => {
+      setIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), 2500);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        toggleTheater(false);
+      }
+    };
     window.addEventListener("mousemove", wake);
     window.addEventListener("keydown", esc);
-    return () => { window.clearTimeout(timer); window.removeEventListener("mousemove", wake); window.removeEventListener("keydown", esc); };
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("mousemove", wake);
+      window.removeEventListener("keydown", esc);
+    };
   }, [theater]);
   return (
     <div className={`video ${theater ? "theater" : ""} ${theater && idle ? "idle" : ""}`} ref={box}>
-      {localVideo ? <NativeVideo ep={ep} src={convertFileSrc(localVideo)} kind="mp4" onFullscreen={fullscreen} onFail={() => setLocalBroken(true)} />
-        : native ? <NativeVideo ep={ep} src={native.url} kind={native.kind} onFullscreen={fullscreen} onFail={failed} />
-        : direct ? <PlayHint ep={ep} show onClick={() => { useStore.getState().load(ep); playSoon(ep.id); }} />
-        : <EmbedVideo ep={ep} onFullscreen={fullscreen} onBlocked={fallback} onError={setError} />}
-      {fallingBack && <div className="video-note"><span className="spin-dot" /> {fallingBack} {openBtn}</div>}
+      {localVideo ? (
+        <NativeVideo ep={ep} src={convertFileSrc(localVideo)} kind="mp4" onFullscreen={fullscreen} onFail={() => setLocalBroken(true)} />
+      ) : native ? (
+        <NativeVideo ep={ep} src={native.url} kind={native.kind} onFullscreen={fullscreen} onFail={failed} />
+      ) : direct ? (
+        <PlayHint
+          ep={ep}
+          show
+          onClick={() => {
+            useStore.getState().load(ep);
+            playSoon(ep.id);
+          }}
+        />
+      ) : (
+        <EmbedVideo ep={ep} onFullscreen={fullscreen} onBlocked={fallback} onError={setError} />
+      )}
+      {fallingBack && (
+        <div className="video-note">
+          <span className="spin-dot" /> {fallingBack} {openBtn}
+        </div>
+      )}
       {botCheck && (
         <div className="video-error bot-check">
           <p>{t("YouTube 要求验证「不是机器人」才能播放这个视频。")}</p>
-          <p className="small">{botWhy === "locked" ? t("{name} 把登录信息加密了，SubCast 读不到。在 SubCast 里登录一次 YouTube 就行，以后不用再借用浏览器。", { name: browser[0].toUpperCase() + browser.slice(1) })
-            : botWhy === "expired" ? t("之前在 SubCast 里登录的 YouTube 已失效，重新登录一次再试。")
-            : t("在 SubCast 里登录一次 YouTube，以后遇到验证会自动用这个登录。")}</p>
+          <p className="small">
+            {botWhy === "locked"
+              ? t("{name} 把登录信息加密了，SubCast 读不到。在 SubCast 里登录一次 YouTube 就行，以后不用再借用浏览器。", {
+                  name: browser[0].toUpperCase() + browser.slice(1),
+                })
+              : botWhy === "expired"
+                ? t("之前在 SubCast 里登录的 YouTube 已失效，重新登录一次再试。")
+                : t("在 SubCast 里登录一次 YouTube，以后遇到验证会自动用这个登录。")}
+          </p>
           <div className="row-actions">
-            <button className="btn primary sm" disabled={signIn.waiting} onClick={() => void signIn.start()}>{signIn.waiting ? t("在弹出的窗口里登录…") : t("登录 YouTube")}</button>
+            <button className="btn primary sm" disabled={signIn.waiting} onClick={() => void signIn.start()}>
+              {signIn.waiting ? t("在弹出的窗口里登录…") : t("登录 YouTube")}
+            </button>
             {openBtn}
           </div>
           {botWhy !== "locked" && (
             <div className="row-actions small">
               <span>{t("或者借用浏览器的登录：")}</span>
               <select value={browser} onChange={(e) => setBrowser(e.target.value)} aria-label={t("浏览器")}>
-                {(IS_MAC ? ["chrome", "safari", "edge", "firefox", "brave"] : ["chrome", "edge", "firefox", "brave"]).map((b) => <option key={b} value={b}>{b[0].toUpperCase() + b.slice(1)}</option>)}
+                {(IS_MAC ? ["chrome", "safari", "edge", "firefox", "brave"] : ["chrome", "edge", "firefox", "brave"]).map((b) => (
+                  <option key={b} value={b}>
+                    {b[0].toUpperCase() + b.slice(1)}
+                  </option>
+                ))}
               </select>
-              <button className="btn ghost sm" onClick={() => void retryWithBrowser()}>{t("借用登录再试")}</button>
+              <button className="btn ghost sm" onClick={() => void retryWithBrowser()}>
+                {t("借用登录再试")}
+              </button>
             </div>
           )}
         </div>
       )}
       {denied != null && (
         <div className="video-error bot-check">
-          <BrowserAccess browser={browser} onRetry={() => { const why = denied; setDenied(null); void fallback(why); }} />
+          <BrowserAccess
+            browser={browser}
+            onRetry={() => {
+              const why = denied;
+              setDenied(null);
+              void fallback(why);
+            }}
+          />
         </div>
       )}
-      {error && <div className="video-error">{error} {openBtn}</div>}
+      {error && (
+        <div className="video-error">
+          {error} {openBtn}
+        </div>
+      )}
       {overlay}
-      {!theater && <button className="video-fs" title={t("全屏（F）")} aria-label={t("全屏")} onClick={(e) => { e.stopPropagation(); fullscreen(); }}><Maximize2 size={16} /></button>}
+      {!theater && (
+        <button
+          className="video-fs"
+          title={t("全屏（F）")}
+          aria-label={t("全屏")}
+          onClick={(e) => {
+            e.stopPropagation();
+            fullscreen();
+          }}
+        >
+          <Maximize2 size={16} />
+        </button>
+      )}
       {theater && (
         <div className="theater-bar" onClick={(e) => e.stopPropagation()}>
           <p className="theater-title clamp1">{ep.title}</p>
           <Controls compact />
-          <button className="icon-btn theater-exit" title={t("退出全屏（Esc）")} aria-label={t("退出全屏")} onClick={() => toggleTheater(false)}><Minimize2 size={16} /></button>
+          <button
+            className="icon-btn theater-exit"
+            title={t("退出全屏（Esc）")}
+            aria-label={t("退出全屏")}
+            onClick={() => toggleTheater(false)}
+          >
+            <Minimize2 size={16} />
+          </button>
         </div>
       )}
     </div>
@@ -369,130 +584,236 @@ export function toggleTheater(on?: boolean) {
   const next = on ?? !s.theater;
   if (next && !document.querySelector(".video")) return false;
   s.set({ theater: next });
-  void getCurrentWindow().setFullscreen(next).catch(() => {});
+  void getCurrentWindow()
+    .setFullscreen(next)
+    .catch(() => {});
 }
 
 function PlayHint({ ep, show, onClick }: { ep: Episode; show: boolean; onClick: () => void }) {
   return (
     <div className={`video-poster ${show ? "on" : ""}`} onClick={onClick}>
-      <img src={`https://i.ytimg.com/vi/${ep.videoId}/maxresdefault.jpg`} onError={(e) => { const i = e.currentTarget; if (!i.dataset.f) { i.dataset.f = "1"; i.src = `https://i.ytimg.com/vi/${ep.videoId}/hqdefault.jpg`; } }} alt="" />
-      <span className="big-play"><Play size={28} fill="currentColor" /></span>
+      <img
+        src={`https://i.ytimg.com/vi/${ep.videoId}/maxresdefault.jpg`}
+        onError={(e) => {
+          const i = e.currentTarget;
+          if (!i.dataset.f) {
+            i.dataset.f = "1";
+            i.src = `https://i.ytimg.com/vi/${ep.videoId}/hqdefault.jpg`;
+          }
+        }}
+        alt=""
+      />
+      <span className="big-play">
+        <Play size={28} fill="currentColor" />
+      </span>
     </div>
   );
 }
 
-function EmbedVideo({ ep, onFullscreen, onBlocked, onError }: { ep: Episode; onFullscreen: () => void; onBlocked: (why: string) => void; onError: (m: string) => void }) {
+function EmbedVideo({
+  ep,
+  onFullscreen,
+  onBlocked,
+  onError,
+}: {
+  ep: Episode;
+  onFullscreen: () => void;
+  onBlocked: (why: string) => void;
+  onError: (m: string) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const rate = useStore((s) => s.settings.playbackRate);
   const playerRef = useRef<any>(null);
   const [state, setState] = useState(-1);
 
   useEffect(() => {
-    let player: any, timer: number | undefined, disposed = false, handle: any, offVolume: (() => void) | undefined;
+    let player: any,
+      timer: number | undefined,
+      disposed = false,
+      handle: any,
+      offVolume: (() => void) | undefined;
     const mine = () => useStore.getState().current?.id === ep.id;
-    loadYouTube().then((YT) => {
-      if (disposed || !host.current) return;
-      const mount = document.createElement("div");
-      host.current.appendChild(mount);
-      player = new YT.Player(mount, {
-        videoId: ep.videoId,
-        width: "100%",
-        height: "100%",
-        host: "https://www.youtube.com",
-        playerVars: { controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0, modestbranding: 1, cc_load_policy: 0, iv_load_policy: 3, start: Math.floor(ep.progress > 5 ? ep.progress : 0), origin: window.location.origin },
-        events: {
-          onReady: () => {
-            playerRef.current = player;
-            hideYouTubeCaptions(player);
-            player.setPlaybackRate?.(useStore.getState().settings.playbackRate);
-            handle = {
-              episodeId: ep.id,
-              seek: (t: number) => { player.seekTo(t, true); player.playVideo(); },
-              toggle: () => (player.getPlayerState() === 1 ? player.pauseVideo() : (waiting(true), player.playVideo())),
-              play: () => { waiting(true); player.playVideo(); },
-              setRate: (r: number) => player.setPlaybackRate(r),
-              // YouTube's embedded player goes no faster than 2×.
-              maxRate: 2,
-            };
-            offerPlayer(handle, { length: player.getDuration?.() || ep.duration || 0 });
-            const applyVolume = () => { const v = useVolume.getState(); player.setVolume?.(Math.round(gainOf(v) * 100)); if (v.muted) player.mute?.(); else player.unMute?.(); };
-            applyVolume();
-            offVolume = useVolume.subscribe(applyVolume);
-            timer = window.setInterval(() => {
-              const t = player.getCurrentTime?.();
-              if (typeof t === "number") track(ep, t, player.getDuration?.());
-            }, 250);
+    loadYouTube()
+      .then((YT) => {
+        if (disposed || !host.current) return;
+        const mount = document.createElement("div");
+        host.current.appendChild(mount);
+        player = new YT.Player(mount, {
+          videoId: ep.videoId,
+          width: "100%",
+          height: "100%",
+          host: "https://www.youtube.com",
+          playerVars: {
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            cc_load_policy: 0,
+            iv_load_policy: 3,
+            start: Math.floor(ep.progress > 5 ? ep.progress : 0),
+            origin: window.location.origin,
           },
-          onStateChange: (e: any) => {
-            setState(e.data);
-            // Another episode is current (this page was opened while it plays): leave its state alone.
-            if (!mine()) return;
-            // 3 = buffering; -1/5 after a play request = still starting. 1 = playing.
-            if (e.data === 3) waiting(true); else if (e.data === 1 || e.data === 2 || e.data === 0) waiting(false);
-            useStore.getState().set({ playing: e.data === 1 });
-            if (e.data === 1) hideYouTubeCaptions(player);
-            if (e.data === 2) { const t = player.getCurrentTime(); void api.setProgress(ep.id, t); notePlaybackProgress(ep, t, player.getDuration?.() ?? ep.duration); }
-            if (e.data === 0) { markEnded(ep, player.getDuration?.() ?? player.getCurrentTime()); playNext(); }
+          events: {
+            onReady: () => {
+              playerRef.current = player;
+              hideYouTubeCaptions(player);
+              player.setPlaybackRate?.(useStore.getState().settings.playbackRate);
+              handle = {
+                episodeId: ep.id,
+                seek: (t: number) => {
+                  player.seekTo(t, true);
+                  player.playVideo();
+                },
+                toggle: () => (player.getPlayerState() === 1 ? player.pauseVideo() : (waiting(true), player.playVideo())),
+                play: () => {
+                  waiting(true);
+                  player.playVideo();
+                },
+                setRate: (r: number) => player.setPlaybackRate(r),
+                // YouTube's embedded player goes no faster than 2×.
+                maxRate: 2,
+              };
+              offerPlayer(handle, { length: player.getDuration?.() || ep.duration || 0 });
+              const applyVolume = () => {
+                const v = useVolume.getState();
+                player.setVolume?.(Math.round(gainOf(v) * 100));
+                if (v.muted) player.mute?.();
+                else player.unMute?.();
+              };
+              applyVolume();
+              offVolume = useVolume.subscribe(applyVolume);
+              timer = window.setInterval(() => {
+                const t = player.getCurrentTime?.();
+                if (typeof t === "number") track(ep, t, player.getDuration?.());
+              }, 250);
+            },
+            onStateChange: (e: any) => {
+              setState(e.data);
+              // Another episode is current (this page was opened while it plays): leave its state alone.
+              if (!mine()) return;
+              // 3 = buffering; -1/5 after a play request = still starting. 1 = playing.
+              if (e.data === 3) waiting(true);
+              else if (e.data === 1 || e.data === 2 || e.data === 0) waiting(false);
+              useStore.getState().set({ playing: e.data === 1 });
+              if (e.data === 1) hideYouTubeCaptions(player);
+              if (e.data === 2) {
+                const t = player.getCurrentTime();
+                void api.setProgress(ep.id, t);
+                notePlaybackProgress(ep, t, player.getDuration?.() ?? ep.duration);
+              }
+              if (e.data === 0) {
+                markEnded(ep, player.getDuration?.() ?? player.getCurrentTime());
+                playNext();
+              }
+            },
+            onError: (e: any) => {
+              // 101/150: the owner disallows embedding. 152/153 are player/referrer problems on this side, not the owner's choice.
+              console.warn("YouTube player error", e.data, ep.videoId);
+              if (e.data === 101 || e.data === 150) markBlocked(ep.videoId);
+              if (![100, 101, 150, 152, 153].includes(e.data) && mine()) waiting(false);
+              if ([100, 101, 150, 152, 153].includes(e.data))
+                onBlocked(
+                  e.data === 100
+                    ? t("视频不存在或已设为私享")
+                    : e.data === 101 || e.data === 150
+                      ? t("作者限制了嵌入播放")
+                      : t("YouTube 播放器加载失败（错误 {code}）", { code: e.data }),
+                );
+              else onError(t("视频无法播放（错误 {code}）", { code: e.data }));
+            },
           },
-          onError: (e: any) => {
-            // 101/150: the owner disallows embedding. 152/153 are player/referrer problems on this side, not the owner's choice.
-            console.warn("YouTube player error", e.data, ep.videoId);
-            if (e.data === 101 || e.data === 150) markBlocked(ep.videoId);
-            if (![100, 101, 150, 152, 153].includes(e.data) && mine()) waiting(false);
-            if ([100, 101, 150, 152, 153].includes(e.data)) onBlocked(e.data === 100 ? t("视频不存在或已设为私享")
-              : e.data === 101 || e.data === 150 ? t("作者限制了嵌入播放")
-              : t("YouTube 播放器加载失败（错误 {code}）", { code: e.data }));
-            else onError(t("视频无法播放（错误 {code}）", { code: e.data }));
-          },
-        },
+        });
+        // The embedded player can't load (often no route to youtube.com): the direct stream may still work.
+      })
+      .catch((e) => {
+        if (!disposed) onBlocked(tr(String(e.message ?? e)));
       });
-    // The embedded player can't load (often no route to youtube.com): the direct stream may still work.
-    }).catch((e) => { if (!disposed) onBlocked(tr(String(e.message ?? e))); });
     return () => {
       disposed = true;
       offVolume?.();
       window.clearInterval(timer);
-      try { void api.setProgress(ep.id, player?.getCurrentTime?.() ?? 0); player?.destroy?.(); } catch { /* already gone */ }
+      try {
+        void api.setProgress(ep.id, player?.getCurrentTime?.() ?? 0);
+        player?.destroy?.();
+      } catch {
+        /* already gone */
+      }
       if (handle) withdrawPlayer(handle);
     };
   }, [ep.id]);
 
-  useEffect(() => { playerRef.current?.setPlaybackRate?.(rate); }, [rate]);
+  useEffect(() => {
+    playerRef.current?.setPlaybackRate?.(rate);
+  }, [rate]);
   const toggle = () => useStore.getState().player?.toggle();
   return (
     <>
       <div className="video-host crop" ref={host} />
       <div className="video-shield" onClick={toggle} onDoubleClick={onFullscreen} />
       <PlayHint ep={ep} show={state === -1 || state === 5 || state === 0} onClick={toggle} />
-      {state === 2 && <span className="paused-mark" onClick={toggle}><Play size={22} fill="currentColor" /></span>}
+      {state === 2 && (
+        <span className="paused-mark" onClick={toggle}>
+          <Play size={22} fill="currentColor" />
+        </span>
+      )}
     </>
   );
 }
 
 /** `onFail`: the stream can't be played (stale address, or HLS unsupported here); the caller gets another. */
-function NativeVideo({ ep, src, kind, onFullscreen, onFail }: { ep: Episode; src: string; kind: "hls" | "mp4"; onFullscreen: () => void; onFail?: () => void }) {
+function NativeVideo({
+  ep,
+  src,
+  kind,
+  onFullscreen,
+  onFail,
+}: {
+  ep: Episode;
+  src: string;
+  kind: "hls" | "mp4";
+  onFullscreen: () => void;
+  onFail?: () => void;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const rate = useStore((s) => s.settings.playbackRate);
   const [started, setStarted] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let hls: any, dead = false;
+    let hls: any,
+      dead = false;
     setStarted(false);
     if (kind === "mp4" || el.canPlayType("application/vnd.apple.mpegurl")) el.src = src;
-    else void import("hls.js").then(({ default: Hls }) => {
-      if (dead) return;
-      if (!Hls.isSupported()) { onFail?.(); return; }
-      hls = new Hls();
-      hls.on(Hls.Events.ERROR, (_: unknown, d: { fatal?: boolean }) => { if (d.fatal) { hls.destroy(); hls = null; onFail?.(); } });
-      hls.loadSource(src);
-      hls.attachMedia(el);
-    });
+    else
+      void import("hls.js").then(({ default: Hls }) => {
+        if (dead) return;
+        if (!Hls.isSupported()) {
+          onFail?.();
+          return;
+        }
+        hls = new Hls();
+        hls.on(Hls.Events.ERROR, (_: unknown, d: { fatal?: boolean }) => {
+          if (d.fatal) {
+            hls.destroy();
+            hls = null;
+            onFail?.();
+          }
+        });
+        hls.loadSource(src);
+        hls.attachMedia(el);
+      });
     const handle = {
-      seek: (t: number) => { el.currentTime = t; void el.play().catch(() => {}); },
+      seek: (t: number) => {
+        el.currentTime = t;
+        void el.play().catch(() => {});
+      },
       toggle: () => (el.paused ? void el.play().catch(() => {}) : el.pause()),
       play: () => void el.play().catch(() => {}),
-      setRate: (r: number) => { el.playbackRate = r; },
+      setRate: (r: number) => {
+        el.playbackRate = r;
+      },
       episodeId: ep.id,
     };
     offerPlayer(handle);
@@ -505,14 +826,21 @@ function NativeVideo({ ep, src, kind, onFullscreen, onFail }: { ep: Episode; src
       withdrawPlayer(handle);
     };
   }, [src, ep.id]);
-  useEffect(() => { if (ref.current) ref.current.playbackRate = rate; }, [rate]);
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = rate;
+  }, [rate]);
   return (
     <>
-      <video ref={ref} className="video-native" playsInline preload="auto"
+      <video
+        ref={ref}
+        className="video-native"
+        playsInline
+        preload="auto"
         // A stale or blocked address, before or during playback: the caller fetches a fresh one (once).
         onError={() => onFail?.()}
         onLoadedMetadata={(e) => {
-          const el = e.currentTarget, s = useStore.getState();
+          const el = e.currentTarget,
+            s = useStore.getState();
           el.playbackRate = rate;
           // Where it actually is now (after the embed played a while, or mid-play on a fresh address), not where the page opened.
           const at = s.current?.id === ep.id ? s.time : ep.progress;
@@ -520,11 +848,24 @@ function NativeVideo({ ep, src, kind, onFullscreen, onFail }: { ep: Episode; src
           track(ep, el.currentTime, el.duration);
         }}
         onTimeUpdate={(e) => track(ep, e.currentTarget.currentTime)}
-        onPlay={(e) => { setStarted(true); useStore.getState().set({ playing: true }); if (e.currentTarget.readyState < 3) waiting(true); }}
+        onPlay={(e) => {
+          setStarted(true);
+          useStore.getState().set({ playing: true });
+          if (e.currentTarget.readyState < 3) waiting(true);
+        }}
         onWaiting={() => waiting(true)}
         onPlaying={() => waiting(false)}
-        onPause={(e) => { waiting(false); useStore.getState().set({ playing: false }); void api.setProgress(ep.id, e.currentTarget.currentTime); notePlaybackProgress(ep, e.currentTarget.currentTime, e.currentTarget.duration || ep.duration); }}
-        onEnded={(e) => { markEnded(ep, e.currentTarget.duration); playNext(); }} />
+        onPause={(e) => {
+          waiting(false);
+          useStore.getState().set({ playing: false });
+          void api.setProgress(ep.id, e.currentTarget.currentTime);
+          notePlaybackProgress(ep, e.currentTarget.currentTime, e.currentTarget.duration || ep.duration);
+        }}
+        onEnded={(e) => {
+          markEnded(ep, e.currentTarget.duration);
+          playNext();
+        }}
+      />
       <div className="video-shield" onClick={() => useStore.getState().player?.toggle()} onDoubleClick={onFullscreen} />
       <PlayHint ep={ep} show={!started} onClick={() => useStore.getState().player?.toggle()} />
     </>
@@ -534,17 +875,19 @@ function NativeVideo({ ep, src, kind, onFullscreen, onFail }: { ep: Episode; src
 export function Controls({ compact = false, video = false }: { compact?: boolean; video?: boolean }) {
   // Whole seconds: the clock and bar move once a second instead of re-rendering on every time update.
   // The bar and clock follow the player's own clock (`rawTime`), which can differ from subtitle time.
-  const { currentId, time, length, playing, player, playbackRate, skipBack, skipForward, loadingSince } = useStore(useShallow((s) => ({
-    currentId: s.current?.id,
-    time: Math.floor(s.rawTime ?? s.time),
-    length: s.length,
-    playing: s.playing,
-    player: s.player,
-    playbackRate: s.settings.playbackRate,
-    skipBack: s.settings.skipBack ?? 15,
-    skipForward: s.settings.skipForward ?? 30,
-    loadingSince: s.loadingSince,
-  })));
+  const { currentId, time, length, playing, player, playbackRate, skipBack, skipForward, loadingSince } = useStore(
+    useShallow((s) => ({
+      currentId: s.current?.id,
+      time: Math.floor(s.rawTime ?? s.time),
+      length: s.length,
+      playing: s.playing,
+      player: s.player,
+      playbackRate: s.settings.playbackRate,
+      skipBack: s.settings.skipBack ?? 15,
+      skipForward: s.settings.skipForward ?? 30,
+      loadingSince: s.loadingSince,
+    })),
+  );
   const sub = () => useStore.getState().time;
   const seekBar = (at: number) => (player?.seekRaw ? player.seekRaw(at) : player?.seek(at));
   const [drag, setDrag] = useState<number | null>(null);
@@ -562,24 +905,43 @@ export function Controls({ compact = false, video = false }: { compact?: boolean
   };
   return (
     <div className={`controls ${compact ? "compact" : ""}`}>
-      <button className="icon-btn skip-btn" title={t("后退 {n} 秒（←）", { n: skipBack })} aria-label={t("后退 {n} 秒", { n: skipBack })} onClick={() => player?.seek(Math.max(0, sub() - skipBack))} disabled={!player}>
+      <button
+        className="icon-btn skip-btn"
+        title={t("后退 {n} 秒（←）", { n: skipBack })}
+        aria-label={t("后退 {n} 秒", { n: skipBack })}
+        onClick={() => player?.seek(Math.max(0, sub() - skipBack))}
+        disabled={!player}
+      >
         <RotateCcw size={18} />
         <span className="skip-num">{skipBack}</span>
       </button>
-      <button className={`play-btn ${loadingSince ? "loading" : ""}`} title={loadingSince ? t("正在加载…") : playing ? t("暂停（空格）") : t("播放（空格）")} onClick={() => player?.toggle()} disabled={!player} aria-busy={!!loadingSince}>
-        {loadingSince ? <Loader2 size={20} className="spin" /> : playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
+      <button
+        className={`play-btn ${loadingSince ? "loading" : ""}`}
+        title={loadingSince ? t("正在加载…") : playing ? t("暂停（空格）") : t("播放（空格）")}
+        onClick={() => player?.toggle()}
+        disabled={!player}
+        aria-busy={!!loadingSince}
+      >
+        {loadingSince ? (
+          <Loader2 size={20} className="spin" />
+        ) : playing ? (
+          <Pause size={20} fill="currentColor" />
+        ) : (
+          <Play size={20} fill="currentColor" />
+        )}
       </button>
-      <button className="icon-btn skip-btn" title={t("前进 {n} 秒（→）", { n: skipForward })} aria-label={t("前进 {n} 秒", { n: skipForward })} onClick={() => player?.seek(sub() + skipForward)} disabled={!player}>
+      <button
+        className="icon-btn skip-btn"
+        title={t("前进 {n} 秒（→）", { n: skipForward })}
+        aria-label={t("前进 {n} 秒", { n: skipForward })}
+        onClick={() => player?.seek(sub() + skipForward)}
+        disabled={!player}
+      >
         <RotateCw size={18} />
         <span className="skip-num">{skipForward}</span>
       </button>
       <span className="time">{clock(shown)}</span>
-      <div
-        className="seek-wrap"
-        ref={seekWrap}
-        onMouseMove={(e) => updateHover(e.clientX)}
-        onMouseLeave={() => setHover(null)}
-      >
+      <div className="seek-wrap" ref={seekWrap} onMouseMove={(e) => updateHover(e.clientX)} onMouseLeave={() => setHover(null)}>
         {!compact && <SeekHighlights episodeId={currentId} length={length} onSeek={(sec) => player?.seek(sec)} />}
         {tip && length > 0 && (
           <span className="seek-tip" style={{ left: `clamp(24px, ${tip.pct}%, calc(100% - 24px))` }} aria-hidden>
@@ -594,8 +956,18 @@ export function Controls({ compact = false, video = false }: { compact?: boolean
           step={1}
           value={Math.min(shown, length || shown)}
           onChange={(e) => setDrag(Number(e.target.value))}
-          onPointerUp={() => { if (drag != null) { seekBar(drag); setDrag(null); } }}
-          onKeyUp={() => { if (drag != null) { seekBar(drag); setDrag(null); } }}
+          onPointerUp={() => {
+            if (drag != null) {
+              seekBar(drag);
+              setDrag(null);
+            }
+          }}
+          onKeyUp={() => {
+            if (drag != null) {
+              seekBar(drag);
+              setDrag(null);
+            }
+          }}
           style={{ "--fill": `${length ? (shown / length) * 100 : 0}%` } as React.CSSProperties}
           aria-label={t("播放进度")}
         />
@@ -603,7 +975,11 @@ export function Controls({ compact = false, video = false }: { compact?: boolean
       <span className="time">{length ? clock(length) : "--:--"}</span>
       <VolumeControl />
       <RateMenu rate={playbackRate} max={player?.maxRate} />
-      {!compact && video && <button className="icon-btn" title={t("全屏（F）")} aria-label={t("全屏")} onClick={() => toggleTheater(true)}><Maximize2 size={17} /></button>}
+      {!compact && video && (
+        <button className="icon-btn" title={t("全屏（F）")} aria-label={t("全屏")} onClick={() => toggleTheater(true)}>
+          <Maximize2 size={17} />
+        </button>
+      )}
     </div>
   );
 }
@@ -614,24 +990,60 @@ function RateMenu({ rate, max }: { rate: number; max?: number }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
     document.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc, true);
+    };
   }, [open]);
   const shown = max && rate > max ? max : rate;
   return (
     <div className="rate-menu" ref={box}>
-      <button className={`rate-btn${shown >= 2 ? " fast" : ""}`} onClick={() => setOpen(!open)} title={t("播放速度")} aria-haspopup="menu" aria-expanded={open}>{shown >= 2 && <span className="rate-bars" aria-hidden><i /><i /><i /></span>}{shown}×</button>
+      <button
+        className={`rate-btn${shown >= 2 ? " fast" : ""}`}
+        onClick={() => setOpen(!open)}
+        title={t("播放速度")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        {shown >= 2 && (
+          <span className="rate-bars" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        {shown}×
+      </button>
       {open && (
         <div className="rate-pop" role="menu" aria-label={t("播放速度")}>
           {[...RATES].reverse().map((r) => {
             const off = !!max && r > max;
             return (
-              <button key={r} role="menuitemradio" aria-checked={r === shown} disabled={off} title={off ? t("YouTube 视频最快 2 倍速，切到「仅音频」可以更快") : undefined}
-                className={r === shown ? "on" : ""} onClick={() => { setRate(r); setOpen(false); }}>
-                <Check size={13} className="rate-check" />{r === 1 ? t("正常") : `${r}×`}
+              <button
+                key={r}
+                role="menuitemradio"
+                aria-checked={r === shown}
+                disabled={off}
+                title={off ? t("YouTube 视频最快 2 倍速，切到「仅音频」可以更快") : undefined}
+                className={r === shown ? "on" : ""}
+                onClick={() => {
+                  setRate(r);
+                  setOpen(false);
+                }}
+              >
+                <Check size={13} className="rate-check" />
+                {r === 1 ? t("正常") : `${r}×`}
               </button>
             );
           })}
@@ -654,12 +1066,33 @@ function VolumeControl() {
   const Icon = shown === 0 ? VolumeX : shown < 0.5 ? Volume1 : Volume2;
   const pct = Math.round(shown * 100);
   return (
-    <div className="volume" onWheel={(e) => { if (e.deltaY) setLevel(shown - Math.sign(e.deltaY) * 0.05); }}>
-      <button className="icon-btn" onClick={() => toggleMute()} title={muted ? t("取消静音（M）") : t("静音（M）")} aria-label={muted ? t("取消静音") : t("静音")}><Icon size={17} /></button>
-      <input className="seek volume-slider" type="range" min={0} max={1} step={0.01} value={shown}
+    <div
+      className="volume"
+      onWheel={(e) => {
+        if (e.deltaY) setLevel(shown - Math.sign(e.deltaY) * 0.05);
+      }}
+    >
+      <button
+        className="icon-btn"
+        onClick={() => toggleMute()}
+        title={muted ? t("取消静音（M）") : t("静音（M）")}
+        aria-label={muted ? t("取消静音") : t("静音")}
+      >
+        <Icon size={17} />
+      </button>
+      <input
+        className="seek volume-slider"
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={shown}
         onChange={(e) => setLevel(Number(e.target.value))}
         style={{ "--fill": `${pct}%` } as React.CSSProperties}
-        aria-label={t("音量")} aria-valuetext={`${pct}%`} title={`${t("音量")} ${pct}%`} />
+        aria-label={t("音量")}
+        aria-valuetext={`${pct}%`}
+        title={`${t("音量")} ${pct}%`}
+      />
     </div>
   );
 }
@@ -679,10 +1112,11 @@ export function stepRate(dir: 1 | -1) {
   const { settings, saveSettings, player, notify } = useStore.getState();
   const cur = settings.playbackRate;
   const max = player?.maxRate ?? RATES[RATES.length - 1];
-  const r = Math.min(max, dir > 0 ? (RATES.find((x) => x > cur + 0.001) ?? cur) : ([...RATES].reverse().find((x) => x < cur - 0.001) ?? cur));
+  const r = Math.min(
+    max,
+    dir > 0 ? (RATES.find((x) => x > cur + 0.001) ?? cur) : ([...RATES].reverse().find((x) => x < cur - 0.001) ?? cur),
+  );
   player?.setRate(r);
   void saveSettings({ playbackRate: r });
   notify(`${r}×`);
 }
-
-

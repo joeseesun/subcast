@@ -1,7 +1,19 @@
 import { useZh } from "../lib/zh";
 
 /** A title shown Chinese-first with the original underneath (or just the original when it is already Chinese). */
-export function BiTitle({ text, as: Tag = "p", className = "", subClassName = "", zh }: { text: string; as?: "p" | "h1" | "h2" | "span"; className?: string; subClassName?: string; zh?: string }) {
+export function BiTitle({
+  text,
+  as: Tag = "p",
+  className = "",
+  subClassName = "",
+  zh,
+}: {
+  text: string;
+  as?: "p" | "h1" | "h2" | "span";
+  className?: string;
+  subClassName?: string;
+  zh?: string;
+}) {
   const auto = useZh(zh ? undefined : text);
   const cn = zh ?? auto;
   if (!cn || cn === text) return <Tag className={className}>{text}</Tag>;

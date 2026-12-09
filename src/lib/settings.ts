@@ -2,7 +2,10 @@ import { api, type CloudAsr, type Provider, type TtsRequest } from "./api";
 import { t, tk, type LangSetting } from "./i18n";
 
 export type TtsProtocol = TtsRequest["protocol"];
-export interface TtsVoice { id: string; name: string }
+export interface TtsVoice {
+  id: string;
+  name: string;
+}
 export interface TtsService {
   id: string;
   name: string;
@@ -129,45 +132,138 @@ export interface Settings {
 
 export type LearnLevel = "cet4" | "cet6" | "ky" | "ielts";
 
-export interface QuickPrompt { id: string; title: string; body: string; enabled: boolean }
+export interface QuickPrompt {
+  id: string;
+  title: string;
+  body: string;
+  enabled: boolean;
+}
 
-export const BUILTIN_PROMPTS: QuickPrompt[] = ([
-  ["brief", tk("三分钟看懂这期"), tk("用三分钟能读完的篇幅讲清这期节目：主要聊了什么、得出了什么结论、为什么值得关注。最后推荐 3 个最值得听的片段，附时间戳。")],
-  ["insights", tk("最有价值的观点"), tk("列出这期最有信息量的 5–8 个观点，按重要性排序。每条写：一句加粗的观点、嘉宾给出的理由、原话时间戳。")],
-  ["guest", tk("嘉宾是谁"), tk("嘉宾是谁？结合节目内容介绍他的身份、经历和代表作，说明他为什么有资格谈这个话题。节目里没提到、属于常识补充的内容请标出来。")],
-  ["debate", tk("反直觉和有争议的地方"), tk("这期有哪些反直觉或有争议的观点？逐条说明：通常大家怎么看、嘉宾怎么说、他的理由站不站得住、可能漏掉了什么。")],
+export const BUILTIN_PROMPTS: QuickPrompt[] = [
+  [
+    "brief",
+    tk("三分钟看懂这期"),
+    tk("用三分钟能读完的篇幅讲清这期节目：主要聊了什么、得出了什么结论、为什么值得关注。最后推荐 3 个最值得听的片段，附时间戳。"),
+  ],
+  [
+    "insights",
+    tk("最有价值的观点"),
+    tk("列出这期最有信息量的 5–8 个观点，按重要性排序。每条写：一句加粗的观点、嘉宾给出的理由、原话时间戳。"),
+  ],
+  [
+    "guest",
+    tk("嘉宾是谁"),
+    tk("嘉宾是谁？结合节目内容介绍他的身份、经历和代表作，说明他为什么有资格谈这个话题。节目里没提到、属于常识补充的内容请标出来。"),
+  ],
+  [
+    "debate",
+    tk("反直觉和有争议的地方"),
+    tk("这期有哪些反直觉或有争议的观点？逐条说明：通常大家怎么看、嘉宾怎么说、他的理由站不站得住、可能漏掉了什么。"),
+  ],
   ["numbers", tk("数据和预测"), tk("把节目里出现的具体数字、时间表和对未来的预测整理成表格，列：内容、谁说的、时间戳、可信度和理由。")],
   ["resources", tk("提到的书和资源"), tk("整理节目里提到的书、论文、公司、产品、工具和人物，按类别列出，每项一句话说明，并附时间戳。")],
-  ["action", tk("我能用上什么"), tk("站在普通从业者的角度，这期有哪些马上能用到工作或生活里的方法和建议？写成具体可做的动作，每条附出处时间戳。")],
+  [
+    "action",
+    tk("我能用上什么"),
+    tk("站在普通从业者的角度，这期有哪些马上能用到工作或生活里的方法和建议？写成具体可做的动作，每条附出处时间戳。"),
+  ],
   ["terms", tk("术语和黑话"), tk("列出节目里出现的专业术语、缩写和圈内说法，给出英文原文、通俗的中文解释和出现的时间戳。")],
   ["followup", tk("值得追问的问题"), tk("如果我能采访这位嘉宾，最值得追问的 3 个问题是什么？说明为什么要问，以及节目里哪里没讲透。")],
   ["share", tk("写一段分享"), tk("把这期的精华写成一段适合发朋友圈的分享，200 字以内，口语化，突出一个最有冲击力的观点。")],
-]).map(([id, title, body]) => ({ id: `builtin-${id}`, title, body, enabled: true }));
+].map(([id, title, body]) => ({ id: `builtin-${id}`, title, body, enabled: true }));
 
-export const PROMPT_HINTS = [tk("先给结论，再展开"), tk("简洁，不说套话"), tk("多用列表和表格"), tk("术语保留英文原文"), tk("讲给外行听，多打比方")];
+export const PROMPT_HINTS = [
+  tk("先给结论，再展开"),
+  tk("简洁，不说套话"),
+  tk("多用列表和表格"),
+  tk("术语保留英文原文"),
+  tk("讲给外行听，多打比方"),
+];
 
-export const quickPrompts = (s: Pick<Settings, "quickPrompts">) => s.quickPrompts ?? BUILTIN_PROMPTS.map((p) => ({ ...p, title: t(p.title), body: t(p.body) }));
+export const quickPrompts = (s: Pick<Settings, "quickPrompts">) =>
+  s.quickPrompts ?? BUILTIN_PROMPTS.map((p) => ({ ...p, title: t(p.title), body: t(p.body) }));
 
 // The model catalogue, ported from Capwise. Model names are suggestions; every field stays editable because providers
 // rename models often, and 「获取模型列表」 reads the live list from the provider.
 type G = Provider["group"];
-const o = (id: string, name: string, group: G, baseUrl: string, keyUrl: string | undefined, models: string[] = [], needsKey = group !== "local"): Provider =>
-  ({ id, name, group, protocol: "openai", baseUrl, model: models[0] ?? "", needsKey, keyUrl, models });
+const o = (
+  id: string,
+  name: string,
+  group: G,
+  baseUrl: string,
+  keyUrl: string | undefined,
+  models: string[] = [],
+  needsKey = group !== "local",
+): Provider => ({ id, name, group, protocol: "openai", baseUrl, model: models[0] ?? "", needsKey, keyUrl, models });
 
 export const PRESETS: Provider[] = [
-  o("deepseek", "DeepSeek", "provider", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", ["deepseek-flash", "deepseek-v4-pro"]),
-  o("siliconflow", tk("硅基流动"), "relay", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak", ["deepseek-ai/deepseek-v4-flash", "deepseek-ai/deepseek-v4-pro"]),
-  o("tokendance", "TokenDance", "relay", "https://tokendance.space/gateway/v1", "https://tokendance.space/keys", ["deepseek-v4-flash", "qwen3.8-flash", "kimi-k3"]),
-  o("openrouter", "OpenRouter", "relay", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", ["anthropic/claude-sonnet-5.5"]),
-  o("opencode-go", "OpenCode Go", "relay", "https://opencode.ai/zen/go/v1", "https://opencode.ai/auth", ["deepseek-v4.1-flash", "glm-5.3-flash", "kimi-k3", "longcat-2.0", "mimo-v2.6-flash"]),
-  { id: "anthropic", name: "Claude（Anthropic）", group: "provider", protocol: "anthropic", baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5", needsKey: true, keyUrl: "https://console.anthropic.com/settings/keys", models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] },
-  o("openai", "OpenAI", "provider", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", ["gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"]),
-  o("google-gemini", "Google Gemini", "provider", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/app/apikey", ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"]),
-  o("moonshot", tk("Kimi（月之暗面）"), "provider", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys", ["kimi-k3", "kimi-k2.6"]),
+  o("deepseek", "DeepSeek", "provider", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", [
+    "deepseek-flash",
+    "deepseek-v4-pro",
+  ]),
+  o("siliconflow", tk("硅基流动"), "relay", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak", [
+    "deepseek-ai/deepseek-v4-flash",
+    "deepseek-ai/deepseek-v4-pro",
+  ]),
+  o("tokendance", "TokenDance", "relay", "https://tokendance.space/gateway/v1", "https://tokendance.space/keys", [
+    "deepseek-v4-flash",
+    "qwen3.8-flash",
+    "kimi-k3",
+  ]),
+  o("openrouter", "OpenRouter", "relay", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", [
+    "anthropic/claude-sonnet-5.5",
+  ]),
+  o("opencode-go", "OpenCode Go", "relay", "https://opencode.ai/zen/go/v1", "https://opencode.ai/auth", [
+    "deepseek-v4.1-flash",
+    "glm-5.3-flash",
+    "kimi-k3",
+    "longcat-2.0",
+    "mimo-v2.6-flash",
+  ]),
+  {
+    id: "anthropic",
+    name: "Claude（Anthropic）",
+    group: "provider",
+    protocol: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    model: "claude-opus-5-5",
+    needsKey: true,
+    keyUrl: "https://console.anthropic.com/settings/keys",
+    models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+  },
+  o("openai", "OpenAI", "provider", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", [
+    "gpt-5.6-luna",
+    "gpt-5.6-terra",
+    "gpt-5.6-sol",
+  ]),
+  o(
+    "google-gemini",
+    "Google Gemini",
+    "provider",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "https://aistudio.google.com/app/apikey",
+    ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"],
+  ),
+  o("moonshot", tk("Kimi（月之暗面）"), "provider", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys", [
+    "kimi-k3",
+    "kimi-k2.6",
+  ]),
   o("zhipu", tk("智谱 GLM"), "provider", "https://open.bigmodel.cn/api/paas/v4", "https://open.bigmodel.cn/usercenter/apikeys"),
-  o("qwen-cn", tk("通义千问（百炼）"), "provider", "https://dashscope.aliyuncs.com/compatible-mode/v1", "https://bailian.console.aliyun.com/?apiKey=1"),
+  o(
+    "qwen-cn",
+    tk("通义千问（百炼）"),
+    "provider",
+    "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "https://bailian.console.aliyun.com/?apiKey=1",
+  ),
   o("doubao", tk("豆包（火山方舟）"), "provider", "https://ark.cn-beijing.volces.com/api/v3", "https://ai.volcengine.com/console/apikey"),
-  o("minimax-cn", "MiniMax", "provider", "https://api.minimaxi.com/v1", "https://platform.minimaxi.com/user-center/basic-information/interface-key"),
+  o(
+    "minimax-cn",
+    "MiniMax",
+    "provider",
+    "https://api.minimaxi.com/v1",
+    "https://platform.minimaxi.com/user-center/basic-information/interface-key",
+  ),
   o("stepfun", tk("阶跃星辰"), "provider", "https://api.stepfun.com/v1", "https://platform.stepfun.com/interface-key"),
   o("qianfan", tk("百度千帆"), "provider", "https://qianfan.baidubce.com/v2", "https://console.bce.baidu.com/iam/#/iam/apikey/list"),
   o("hunyuan", tk("腾讯混元"), "provider", "https://api.hunyuan.cloud.tencent.com/v1", "https://console.cloud.tencent.com/hunyuan/api-key"),
@@ -197,15 +293,102 @@ export const CLOUD_ASR_MAIN = ["doubao", "siliconflow", "groq"];
 
 /** Cloud transcription services, ported from Capwise. */
 export const ASR_SERVICES: CloudAsr[] = [
-  { id: "doubao", name: tk("豆包语音（极速版）"), note: tk("中文最准，5 分钟一段，速度快"), protocol: "doubao", baseUrl: "https://openspeech.bytedance.com/api/v3", model: "bigmodel", models: ["bigmodel"], keyUrl: "https://console.volcengine.com/speech/new/experience/asr", needsKey: true, chunkSecs: 300 },
+  {
+    id: "doubao",
+    name: tk("豆包语音（极速版）"),
+    note: tk("中文最准，5 分钟一段，速度快"),
+    protocol: "doubao",
+    baseUrl: "https://openspeech.bytedance.com/api/v3",
+    model: "bigmodel",
+    models: ["bigmodel"],
+    keyUrl: "https://console.volcengine.com/speech/new/experience/asr",
+    needsKey: true,
+    chunkSecs: 300,
+  },
   // DeepSeek's ASR takes ≤120 s per request and returns text only; 60 s pieces keep the timing close.
-  { id: "deepseek", name: "DeepSeek", note: tk("和问答共用同一个 DeepSeek Key"), protocol: "deepseek", baseUrl: "https://api.deepseek.com", model: "asr", models: ["asr"], keyUrl: "https://platform.deepseek.com/api_keys", needsKey: true, chunkSecs: 60 },
-  { id: "siliconflow", name: tk("硅基流动"), note: tk("Qwen3-ASR、SenseVoice 等，便宜"), protocol: "openai", baseUrl: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen3-ASR-1.7B", models: ["Qwen/Qwen3-ASR-1.7B", "FunAudioLLM/SenseVoiceSmall", "XingChenAGI/XingChenASR-V3.2"], keyUrl: "https://cloud.siliconflow.cn/account/ak", needsKey: true, chunkSecs: 20 },
-  { id: "groq", name: "Groq", note: tk("Whisper large-v3，极快"), protocol: "openai", baseUrl: "https://api.groq.com/openai/v1", model: "whisper-large-v3-turbo", models: ["whisper-large-v3-turbo", "whisper-large-v3"], keyUrl: "https://console.groq.com/keys", needsKey: true, chunkSecs: 600 },
-  { id: "openai", name: "OpenAI", note: "Whisper / gpt-4o-transcribe", protocol: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini-transcribe", models: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"], keyUrl: "https://platform.openai.com/api-keys", needsKey: true, chunkSecs: 600 },
-  { id: "glm", name: tk("智谱 GLM-ASR"), note: tk("中文识别"), protocol: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-asr-2512", models: ["glm-asr-2512"], keyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys", needsKey: true, chunkSecs: 25 },
-  { id: "stepfun", name: tk("阶跃星辰"), note: "Step ASR", protocol: "openai", baseUrl: "https://api.stepfun.com/v1", model: "stepaudio-2.5-asr", models: ["stepaudio-2.5-asr", "step-asr"], keyUrl: "https://platform.stepfun.com/interface-key", needsKey: true, chunkSecs: 20 },
-  { id: "local-server", name: tk("本机识别服务"), note: tk("OpenAI 兼容的本地服务"), protocol: "openai", baseUrl: "http://127.0.0.1:8765/v1", model: "Qwen/Qwen3-ASR-0.6B", models: ["Qwen/Qwen3-ASR-0.6B", "whisper-1"], needsKey: false, chunkSecs: 60 },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    note: tk("和问答共用同一个 DeepSeek Key"),
+    protocol: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+    model: "asr",
+    models: ["asr"],
+    keyUrl: "https://platform.deepseek.com/api_keys",
+    needsKey: true,
+    chunkSecs: 60,
+  },
+  {
+    id: "siliconflow",
+    name: tk("硅基流动"),
+    note: tk("Qwen3-ASR、SenseVoice 等，便宜"),
+    protocol: "openai",
+    baseUrl: "https://api.siliconflow.cn/v1",
+    model: "Qwen/Qwen3-ASR-1.7B",
+    models: ["Qwen/Qwen3-ASR-1.7B", "FunAudioLLM/SenseVoiceSmall", "XingChenAGI/XingChenASR-V3.2"],
+    keyUrl: "https://cloud.siliconflow.cn/account/ak",
+    needsKey: true,
+    chunkSecs: 20,
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    note: tk("Whisper large-v3，极快"),
+    protocol: "openai",
+    baseUrl: "https://api.groq.com/openai/v1",
+    model: "whisper-large-v3-turbo",
+    models: ["whisper-large-v3-turbo", "whisper-large-v3"],
+    keyUrl: "https://console.groq.com/keys",
+    needsKey: true,
+    chunkSecs: 600,
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    note: "Whisper / gpt-4o-transcribe",
+    protocol: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini-transcribe",
+    models: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+    keyUrl: "https://platform.openai.com/api-keys",
+    needsKey: true,
+    chunkSecs: 600,
+  },
+  {
+    id: "glm",
+    name: tk("智谱 GLM-ASR"),
+    note: tk("中文识别"),
+    protocol: "openai",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    model: "glm-asr-2512",
+    models: ["glm-asr-2512"],
+    keyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys",
+    needsKey: true,
+    chunkSecs: 25,
+  },
+  {
+    id: "stepfun",
+    name: tk("阶跃星辰"),
+    note: "Step ASR",
+    protocol: "openai",
+    baseUrl: "https://api.stepfun.com/v1",
+    model: "stepaudio-2.5-asr",
+    models: ["stepaudio-2.5-asr", "step-asr"],
+    keyUrl: "https://platform.stepfun.com/interface-key",
+    needsKey: true,
+    chunkSecs: 20,
+  },
+  {
+    id: "local-server",
+    name: tk("本机识别服务"),
+    note: tk("OpenAI 兼容的本地服务"),
+    protocol: "openai",
+    baseUrl: "http://127.0.0.1:8765/v1",
+    model: "Qwen/Qwen3-ASR-0.6B",
+    models: ["Qwen/Qwen3-ASR-0.6B", "whisper-1"],
+    needsKey: false,
+    chunkSecs: 60,
+  },
 ];
 
 /** Doubao seed-tts-2.0 voices (from Capwise). */
@@ -230,13 +413,28 @@ const v = (list: [string, string][]): TtsVoice[] => list.map(([id, name]) => ({ 
 
 export const TTS_SERVICES: TtsService[] = [
   {
-    id: "system", name: tk("系统语音"), note: tk("优先使用本机增强语音，完全离线、无需 Key"), group: "local",
-    protocol: "system", baseUrl: "", model: "", models: [], needsKey: false,
-    voice: "", voices: [],
+    id: "system",
+    name: tk("系统语音"),
+    note: tk("优先使用本机增强语音，完全离线、无需 Key"),
+    group: "local",
+    protocol: "system",
+    baseUrl: "",
+    model: "",
+    models: [],
+    needsKey: false,
+    voice: "",
+    voices: [],
   },
   {
-    id: "local", name: tk("本地语音"), note: tk("在本机离线合成，文字不会离开你的电脑"), group: "local",
-    protocol: "local", baseUrl: "", model: "melo", models: ["melo", "kokoro"], needsKey: false,
+    id: "local",
+    name: tk("本地语音"),
+    note: tk("在本机离线合成，文字不会离开你的电脑"),
+    group: "local",
+    protocol: "local",
+    baseUrl: "",
+    model: "melo",
+    models: ["melo", "kokoro"],
+    needsKey: false,
     voice: "zf_001",
     voices: v([
       ["zf_001", tk("知夏（女声）")],
@@ -250,19 +448,33 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "doubao", name: tk("豆包语音"), note: tk("中文自然度高，支持复刻音色和原生变速"), group: "cloud",
-    protocol: "doubao", baseUrl: "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
-    model: "seed-tts-2.0", models: ["seed-tts-2.0"], resource: "seed-tts-2.0",
+    id: "doubao",
+    name: tk("豆包语音"),
+    note: tk("中文自然度高，支持复刻音色和原生变速"),
+    group: "cloud",
+    protocol: "doubao",
+    baseUrl: "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+    model: "seed-tts-2.0",
+    models: ["seed-tts-2.0"],
+    resource: "seed-tts-2.0",
     keyUrl: "https://console.volcengine.com/speech/new/setting/apikeys?projectName=default",
-    needsKey: true, sharedKeyHint: tk("填过豆包语音识别的可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过豆包语音识别的可以留空"),
     voice: "zh_female_vv_uranus_bigtts",
     voices: v(VOICES),
   },
   {
-    id: "deepseek", name: "DeepSeek", note: tk("两种音色，中英文都能读，与 AI 模型共用 Key"), group: "cloud",
-    protocol: "deepseek", baseUrl: "https://api.deepseek.com", model: "", models: [],
+    id: "deepseek",
+    name: "DeepSeek",
+    note: tk("两种音色，中英文都能读，与 AI 模型共用 Key"),
+    group: "cloud",
+    protocol: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+    model: "",
+    models: [],
     keyUrl: "https://platform.deepseek.com/api_keys",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的 DeepSeek 可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的 DeepSeek 可以留空"),
     voice: "stella",
     voices: v([
       ["stella", tk("Stella（女声）")],
@@ -270,11 +482,17 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "mimo", name: tk("小米 MiMo"), note: tk("自然播客语调，与 AI 模型共用 Key"), group: "cloud",
-    protocol: "mimo", baseUrl: "https://api.xiaomimimo.com/v1",
-    model: "mimo-v2.5-tts", models: ["mimo-v2.5-tts"],
+    id: "mimo",
+    name: tk("小米 MiMo"),
+    note: tk("自然播客语调，与 AI 模型共用 Key"),
+    group: "cloud",
+    protocol: "mimo",
+    baseUrl: "https://api.xiaomimimo.com/v1",
+    model: "mimo-v2.5-tts",
+    models: ["mimo-v2.5-tts"],
     keyUrl: "https://platform.xiaomimimo.com/",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的小米 MiMo 可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的小米 MiMo 可以留空"),
     voice: "mimo_default",
     // mimo-v2.5-tts's built-in voices (the old v2 ids default_zh / default_en are rejected with HTTP 400).
     voices: v([
@@ -290,11 +508,17 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "qwen", name: tk("通义 Qwen-TTS"), note: tk("阿里云百炼，音质清晰，与通义千问共用 Key"), group: "cloud",
-    protocol: "qwen", baseUrl: "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
-    model: "qwen3-tts-flash", models: ["qwen3-tts-flash", "qwen-tts"],
+    id: "qwen",
+    name: tk("通义 Qwen-TTS"),
+    note: tk("阿里云百炼，音质清晰，与通义千问共用 Key"),
+    group: "cloud",
+    protocol: "qwen",
+    baseUrl: "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+    model: "qwen3-tts-flash",
+    models: ["qwen3-tts-flash", "qwen-tts"],
     keyUrl: "https://bailian.console.aliyun.com/?apiKey=1",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的通义千问可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的通义千问可以留空"),
     voice: "Cherry",
     voices: v([
       ["Cherry", tk("芊悦 Cherry")],
@@ -307,20 +531,39 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "openai", name: "OpenAI", note: tk("官方语音接口，与 OpenAI 模型共用 Key"), group: "cloud",
-    protocol: "openai", baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini-tts", models: ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"],
+    id: "openai",
+    name: "OpenAI",
+    note: tk("官方语音接口，与 OpenAI 模型共用 Key"),
+    group: "cloud",
+    protocol: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini-tts",
+    models: ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"],
     keyUrl: "https://platform.openai.com/api-keys",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的 OpenAI 可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的 OpenAI 可以留空"),
     voice: "alloy",
     voices: v([
-      ["alloy", "Alloy"], ["ash", "Ash"], ["coral", "Coral"], ["echo", "Echo"],
-      ["nova", "Nova"], ["onyx", "Onyx"], ["sage", "Sage"], ["shimmer", "Shimmer"],
+      ["alloy", "Alloy"],
+      ["ash", "Ash"],
+      ["coral", "Coral"],
+      ["echo", "Echo"],
+      ["nova", "Nova"],
+      ["onyx", "Onyx"],
+      ["sage", "Sage"],
+      ["shimmer", "Shimmer"],
     ]),
   },
   {
-    id: "edge", name: tk("Edge 在线语音"), note: tk("无需 API Key，高峰期可能限流"), group: "cloud",
-    protocol: "edge", baseUrl: "", model: "", models: [], needsKey: false,
+    id: "edge",
+    name: tk("Edge 在线语音"),
+    note: tk("无需 API Key，高峰期可能限流"),
+    group: "cloud",
+    protocol: "edge",
+    baseUrl: "",
+    model: "",
+    models: [],
+    needsKey: false,
     voice: "zh-CN-YunxiNeural",
     voices: v([
       ["zh-CN-YunxiNeural", tk("云希（男声）")],
@@ -335,11 +578,17 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "siliconflow", name: tk("硅基流动"), note: tk("CosyVoice2 / MOSS，价格低，与硅基流动共用 Key"), group: "cloud",
-    protocol: "openai", baseUrl: "https://api.siliconflow.cn/v1",
-    model: "FunAudioLLM/CosyVoice2-0.5B", models: ["FunAudioLLM/CosyVoice2-0.5B", "fnlp/MOSS-TTSD-v0.5"],
+    id: "siliconflow",
+    name: tk("硅基流动"),
+    note: tk("CosyVoice2 / MOSS，价格低，与硅基流动共用 Key"),
+    group: "cloud",
+    protocol: "openai",
+    baseUrl: "https://api.siliconflow.cn/v1",
+    model: "FunAudioLLM/CosyVoice2-0.5B",
+    models: ["FunAudioLLM/CosyVoice2-0.5B", "fnlp/MOSS-TTSD-v0.5"],
     keyUrl: "https://cloud.siliconflow.cn/account/ak",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的硅基流动可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的硅基流动可以留空"),
     voice: "anna",
     voices: v([
       ["anna", tk("Anna（沉稳女声）")],
@@ -353,11 +602,17 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "minimax", name: "MiniMax", note: tk("Speech 02 / 2.6，韵律自然，与 MiniMax 共用 Key"), group: "cloud",
-    protocol: "minimax", baseUrl: "https://api.minimaxi.com/v1",
-    model: "speech-02-hd", models: ["speech-02-hd", "speech-02-turbo", "speech-2.6-hd"],
+    id: "minimax",
+    name: "MiniMax",
+    note: tk("Speech 02 / 2.6，韵律自然，与 MiniMax 共用 Key"),
+    group: "cloud",
+    protocol: "minimax",
+    baseUrl: "https://api.minimaxi.com/v1",
+    model: "speech-02-hd",
+    models: ["speech-02-hd", "speech-02-turbo", "speech-2.6-hd"],
     keyUrl: "https://platform.minimaxi.com/user-center/basic-information/interface-key",
-    needsKey: true, sharedKeyHint: tk("填过「AI 模型」里的 MiniMax 可以留空"),
+    needsKey: true,
+    sharedKeyHint: tk("填过「AI 模型」里的 MiniMax 可以留空"),
     voice: "male-qn-qingse",
     voices: v([
       ["male-qn-qingse", tk("青涩青年")],
@@ -371,9 +626,14 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "elevenlabs", name: "ElevenLabs", note: tk("多语种拟真语音，英文表现突出"), group: "cloud",
-    protocol: "elevenlabs", baseUrl: "https://api.elevenlabs.io/v1",
-    model: "eleven_multilingual_v2", models: ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5"],
+    id: "elevenlabs",
+    name: "ElevenLabs",
+    note: tk("多语种拟真语音，英文表现突出"),
+    group: "cloud",
+    protocol: "elevenlabs",
+    baseUrl: "https://api.elevenlabs.io/v1",
+    model: "eleven_multilingual_v2",
+    models: ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5"],
     keyUrl: "https://elevenlabs.io/app/settings/api-keys",
     needsKey: true,
     voice: "JBFqnCBsd6RMkjVDRZzb",
@@ -386,9 +646,14 @@ export const TTS_SERVICES: TtsService[] = [
     ]),
   },
   {
-    id: "custom", name: tk("其他（OpenAI 兼容）"), note: tk("兼容 /audio/speech 的云端或本机服务"), group: "cloud",
-    protocol: "openai", baseUrl: "http://127.0.0.1:8880/v1",
-    model: "tts-1", models: ["tts-1"],
+    id: "custom",
+    name: tk("其他（OpenAI 兼容）"),
+    note: tk("兼容 /audio/speech 的云端或本机服务"),
+    group: "cloud",
+    protocol: "openai",
+    baseUrl: "http://127.0.0.1:8880/v1",
+    model: "tts-1",
+    models: ["tts-1"],
     needsKey: false,
     voice: "alloy",
     voices: [],
@@ -446,16 +711,42 @@ export async function loadSettings(): Promise<Settings> {
   if (!raw) return structuredClone(DEFAULTS);
   // Keep presets' metadata (key links, suggestions) current while keeping what the user edited.
   const providers: Record<string, Provider> = {};
-  for (const p of PRESETS) providers[p.id] = { ...p, ...(raw.providers?.[p.id] ?? {}), keyUrl: p.keyUrl, models: p.models, needsKey: p.needsKey, name: p.name, group: p.group };
+  for (const p of PRESETS)
+    providers[p.id] = {
+      ...p,
+      ...(raw.providers?.[p.id] ?? {}),
+      keyUrl: p.keyUrl,
+      models: p.models,
+      needsKey: p.needsKey,
+      name: p.name,
+      group: p.group,
+    };
   const cloudAsr: Record<string, CloudAsr> = {};
-  for (const a of ASR_SERVICES) cloudAsr[a.id] = { ...a, ...(raw.cloudAsr?.[a.id] ?? {}), name: a.name, note: a.note, models: a.models, keyUrl: a.keyUrl, needsKey: a.needsKey, protocol: a.protocol };
+  for (const a of ASR_SERVICES)
+    cloudAsr[a.id] = {
+      ...a,
+      ...(raw.cloudAsr?.[a.id] ?? {}),
+      name: a.name,
+      note: a.note,
+      models: a.models,
+      keyUrl: a.keyUrl,
+      needsKey: a.needsKey,
+      protocol: a.protocol,
+    };
   const ttsServices: Record<string, TtsService> = {};
   for (const s of TTS_SERVICES) {
     ttsServices[s.id] = {
       ...s,
       ...(raw.ttsServices?.[s.id] ?? {}),
-      name: s.name, note: s.note, group: s.group, protocol: s.protocol,
-      models: s.models, voices: s.voices, keyUrl: s.keyUrl, needsKey: s.needsKey, sharedKeyHint: s.sharedKeyHint,
+      name: s.name,
+      note: s.note,
+      group: s.group,
+      protocol: s.protocol,
+      models: s.models,
+      voices: s.voices,
+      keyUrl: s.keyUrl,
+      needsKey: s.needsKey,
+      sharedKeyHint: s.sharedKeyHint,
     };
   }
   // Carry legacy Doubao voice/resource forward, and keep existing Doubao users on Doubao when they already set a key.
@@ -465,7 +756,8 @@ export async function loadSettings(): Promise<Settings> {
   }
   // MiMo v2.5 dropped the v2 voice ids; a saved default_zh / default_en would fail with HTTP 400.
   const mimo = ttsServices.mimo;
-  if (mimo && !/^mimo-v2-tts$/.test(mimo.model.trim()) && /^default_(zh|en)$/.test(mimo.voice)) ttsServices.mimo = { ...mimo, voice: "mimo_default" };
+  if (mimo && !/^mimo-v2-tts$/.test(mimo.model.trim()) && /^default_(zh|en)$/.test(mimo.voice))
+    ttsServices.mimo = { ...mimo, voice: "mimo_default" };
   let ttsEngine = raw.ttsEngine;
   if (!ttsEngine) {
     // Default Chinese & word reading to the OS Enhanced voice (zero rate-limiting, no key); users can still pick cloud engines or Edge manually.
@@ -489,7 +781,11 @@ export function subtitleModeFor(settings: Settings, ep?: { id: string; showId?: 
 }
 
 /** Builds a Settings patch that persists a per-show subtitle mode (or global default when `ep` is absent). */
-export function subtitleModePatch(settings: Settings, ep: { id: string; showId?: string | null } | null | undefined, mode: SubtitleMode): Partial<Settings> {
+export function subtitleModePatch(
+  settings: Settings,
+  ep: { id: string; showId?: string | null } | null | undefined,
+  mode: SubtitleMode,
+): Partial<Settings> {
   const key = subtitleModeKey(ep);
   if (!key) return { subtitleMode: mode };
   return { showSubtitleModes: { ...(settings.showSubtitleModes ?? {}), [key]: mode } };
@@ -510,7 +806,10 @@ export function migrate(s: Settings): Settings {
   // "Always use the model" is now just the default; "always Google" stays as translation assigned to Google.
   if (out.translateMode === "llm") out.translateMode = "auto";
   // Translation is always on; someone who turned it off wanted the original only.
-  if (out.autoTranslate === false) { out.subtitleMode = "original"; out.autoTranslate = true; }
+  if (out.autoTranslate === false) {
+    out.subtitleMode = "original";
+    out.autoTranslate = true;
+  }
   out.useShowNotes = true;
   out.asrLanguage = "auto";
   return out;

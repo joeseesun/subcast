@@ -12,7 +12,8 @@ let audio: HTMLAudioElement | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let cancelUtterance: (() => void) | null = null;
 
-const NOVELTY_RE = /\b(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Junior|Kathy|Organ|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/i;
+const NOVELTY_RE =
+  /\b(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Junior|Kathy|Organ|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/i;
 
 export const useTtsPreview = create<{ active: string | null }>(() => ({ active: null }));
 
@@ -26,12 +27,18 @@ export function isKeyError(m: string): boolean {
 
 function maxChunkChars(protocol: TtsService["protocol"]): number {
   switch (protocol) {
-    case "qwen": return 480;
-    case "doubao": return 900;
-    case "edge": return 800;
+    case "qwen":
+      return 480;
+    case "doubao":
+      return 900;
+    case "edge":
+      return 800;
     // One process per chunk on this machine: short chunks get the first words out sooner.
-    case "local": case "system": return 280;
-    default: return 800;
+    case "local":
+    case "system":
+      return 280;
+    default:
+      return 800;
   }
 }
 
@@ -40,7 +47,10 @@ export function chunks(text: string, max = 800): string[] {
   const out: string[] = [];
   let cur = "";
   for (const p of parts) {
-    if ((cur + p).length > max && cur) { out.push(cur.trim()); cur = ""; }
+    if ((cur + p).length > max && cur) {
+      out.push(cur.trim());
+      cur = "";
+    }
     cur += p.length > max ? p.slice(0, max) : p;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -50,11 +60,7 @@ export function chunks(text: string, max = 800): string[] {
 /** Services with no speed setting: they synthesise at 1× and playback is sped up instead. */
 const NO_NATIVE_SPEED = new Set<string>(["deepseek"]);
 
-export function buildTtsRequest(
-  s: Settings,
-  text: string,
-  opts?: { engine?: string; voice?: string; rate?: number },
-): TtsRequest {
+export function buildTtsRequest(s: Settings, text: string, opts?: { engine?: string; voice?: string; rate?: number }): TtsRequest {
   const svc = (opts?.engine ? s.ttsServices[opts.engine] : undefined) ?? currentTtsService(s);
   const voice = opts?.voice ?? svc.voice;
   const wanted = opts?.rate ?? s.ttsRate ?? 1;
@@ -154,7 +160,15 @@ export async function speak(text: string, onError?: (m: string) => void) {
 
 function sampleLine(voiceId: string): string {
   const v = voiceId.toLowerCase();
-  if (v.startsWith("en") || v.includes("en-") || v.includes("en_") || v.includes("default_en") || v === "tim" || v === "dacey" || ["mia", "chloe", "milo", "dean"].includes(v)) {
+  if (
+    v.startsWith("en") ||
+    v.includes("en-") ||
+    v.includes("en_") ||
+    v.includes("default_en") ||
+    v === "tim" ||
+    v === "dacey" ||
+    ["mia", "chloe", "milo", "dean"].includes(v)
+  ) {
     return "Hello, this is a voice sample from SubCast.";
   }
   return t("你好，这是 SubCast 朗读音色试听。");
@@ -229,11 +243,7 @@ export function listWebSystemVoices(): SystemVoice[] {
     if (seen.has(v.voiceURI)) continue;
     seen.add(v.voiceURI);
     const id = `${v.voiceURI} ${v.name}`.toLowerCase();
-    const badge = /premium|gryphon-neural|siri\.natural/.test(id)
-      ? t("高级")
-      : /enhanced/.test(id)
-        ? t("增强")
-        : "";
+    const badge = /premium|gryphon-neural|siri\.natural/.test(id) ? t("高级") : /enhanced/.test(id) ? t("增强") : "";
     const label = badge && !v.name.includes(badge) ? `${v.name} · ${badge}` : v.name;
     out.push({ id: v.voiceURI, name: label, lang: v.lang });
   }
@@ -252,16 +262,16 @@ function pickWebVoice(text: string, preferred?: string, fallbackPrefix?: "zh" | 
   let bestScore = -1;
   for (const v of voices) {
     const sc = voiceScore(v, prefix);
-    if (sc > bestScore) { bestScore = sc; best = v; }
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = v;
+    }
   }
   return best;
 }
 
 /** Speaks one chunk/line using the OS Enhanced/Premium Web Speech voice, resolving when finished or canceled. */
-export function speakSystemAsync(
-  text: string,
-  opts?: { voice?: string; rate?: number; isCanceled?: () => boolean },
-): Promise<void> {
+export function speakSystemAsync(text: string, opts?: { voice?: string; rate?: number; isCanceled?: () => boolean }): Promise<void> {
   const synth = window.speechSynthesis;
   if (!synth) return Promise.resolve();
   synth.cancel();
@@ -274,13 +284,18 @@ export function speakSystemAsync(
       settled = true;
       if (activeUtterance === u) activeUtterance = null;
       if (cancelUtterance === onCancel) cancelUtterance = null;
-      if (err) reject(err); else resolve();
+      if (err) reject(err);
+      else resolve();
     };
     const onCancel = () => finish();
     const u = new SpeechSynthesisUtterance(trimmed);
     const voice = pickWebVoice(trimmed, opts?.voice);
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
-    else { u.lang = /[\u4e00-\u9fff]/.test(trimmed) ? "zh-CN" : "en-US"; }
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    } else {
+      u.lang = /[\u4e00-\u9fff]/.test(trimmed) ? "zh-CN" : "en-US";
+    }
     u.rate = Math.min(2, Math.max(0.5, opts?.rate ?? 1));
     u.onend = () => finish();
     u.onerror = (ev) => {
@@ -309,11 +324,20 @@ export function speakSystemEnhanced(text: string, lang: "en-US" | "zh-CN" = "en-
 
 function englishVoiceFor(svc: TtsService): string {
   switch (svc.id) {
-    case "edge": return svc.voice.toLowerCase().startsWith("en-") ? svc.voice : "en-US-AndrewMultilingualNeural";
-    case "doubao": return svc.voice.toLowerCase().startsWith("en_") ? svc.voice : "en_male_tim_uranus_bigtts";
-    case "mimo": return /^mimo-v2-tts$/.test(svc.model.trim()) ? "default_en" : ["Mia", "Chloe", "Milo", "Dean"].includes(svc.voice) ? svc.voice : "Mia";
-    case "deepseek": return svc.voice || "stella"; // detects the language from the text
-    default: return svc.voice;
+    case "edge":
+      return svc.voice.toLowerCase().startsWith("en-") ? svc.voice : "en-US-AndrewMultilingualNeural";
+    case "doubao":
+      return svc.voice.toLowerCase().startsWith("en_") ? svc.voice : "en_male_tim_uranus_bigtts";
+    case "mimo":
+      return /^mimo-v2-tts$/.test(svc.model.trim())
+        ? "default_en"
+        : ["Mia", "Chloe", "Milo", "Dean"].includes(svc.voice)
+          ? svc.voice
+          : "Mia";
+    case "deepseek":
+      return svc.voice || "stella"; // detects the language from the text
+    default:
+      return svc.voice;
   }
 }
 

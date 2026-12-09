@@ -5,7 +5,15 @@ import { promisify } from 'node:util';
 import { Store } from './store.js';
 import { RateLimiter } from './ratelimit.js';
 import { VERSION } from './config.js';
-import { HttpError, validateExistsKeys, validateGuide, validateKeys, validateReport, validateUpload, validateVersionId } from './validate.js';
+import {
+  HttpError,
+  validateExistsKeys,
+  validateGuide,
+  validateKeys,
+  validateReport,
+  validateUpload,
+  validateVersionId,
+} from './validate.js';
 
 const gzipAsync = promisify(gzipCb);
 const GZIP_MIN = 1024;
@@ -32,7 +40,9 @@ function acceptsGzip(req) {
 }
 
 function readBody(req, res, limit) {
-  const enc = String(req.headers['content-encoding'] || 'identity').trim().toLowerCase();
+  const enc = String(req.headers['content-encoding'] || 'identity')
+    .trim()
+    .toLowerCase();
   if (enc !== 'identity' && enc !== 'gzip') {
     return Promise.reject(new HttpError(415, 'unsupported_encoding', 'Content-Encoding must be gzip or identity'));
   }
@@ -50,7 +60,10 @@ function readBody(req, res, limit) {
     const fail = (err) => {
       if (done) return;
       done = true;
-      if (gunzip) { req.unpipe(gunzip); gunzip.destroy(); }
+      if (gunzip) {
+        req.unpipe(gunzip);
+        gunzip.destroy();
+      }
       // Node discards the rest of the body (bounded by server.requestTimeout) so the client
       // can finish sending and read the error instead of hitting EPIPE.
       req.resume();
@@ -58,7 +71,10 @@ function readBody(req, res, limit) {
     };
     const tooLarge = () => new HttpError(413, 'payload_too_large', `body exceeds ${limit} bytes`);
     if (gunzip) {
-      req.on('data', (c) => { raw += c.length; if (raw > limit) fail(tooLarge()); });
+      req.on('data', (c) => {
+        raw += c.length;
+        if (raw > limit) fail(tooLarge());
+      });
       req.on('error', fail);
     }
     src.on('data', (c) => {
@@ -207,7 +223,10 @@ export function createApp(config) {
     const hit = store.fingerprint(id);
     if (!hit) return send(req, res, 404, { error: 'not_found' }, { 'Cache-Control': 'no-store' });
     const headers = { 'Cache-Control': 'public, max-age=3600', ETag: hit.etag };
-    if (req.headers['if-none-match'] === hit.etag) { res.writeHead(304, headers); return res.end(); }
+    if (req.headers['if-none-match'] === hit.etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
     return send(req, res, 200, { algo: hit.algo, secs: hit.secs, fp: hit.fp.toString('base64') }, headers);
   }
 
@@ -221,7 +240,13 @@ export function createApp(config) {
   }
 
   const routes = [
-    { path: /^\/api\/health$/, methods: { GET: (req, res) => send(req, res, 200, { ok: true, version: VERSION, transcripts: store.countTranscripts() }, { 'Cache-Control': 'no-store' }) } },
+    {
+      path: /^\/api\/health$/,
+      methods: {
+        GET: (req, res) =>
+          send(req, res, 200, { ok: true, version: VERSION, transcripts: store.countTranscripts() }, { 'Cache-Control': 'no-store' }),
+      },
+    },
     { path: /^\/api\/v1\/transcripts$/, methods: { GET: lookup, POST: upload } },
     { path: /^\/api\/v1\/transcripts\/exists$/, methods: { POST: exists } },
     { path: /^\/api\/v1\/guides$/, methods: { GET: guideLookup, POST: guideUpload } },
@@ -299,12 +324,17 @@ export function createApp(config) {
       if (!config.logRequests) return;
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
       const bytes = res.getHeader('Content-Length') ?? 0;
-      process.stdout.write(`${new Date().toISOString()} ${req.method} ${url.pathname.slice(0, 120)} ${res.statusCode} ${ms.toFixed(1)}ms ${bytes}B${res.logNote ? ` ${res.logNote}` : ''}\n`);
+      process.stdout.write(
+        `${new Date().toISOString()} ${req.method} ${url.pathname.slice(0, 120)} ${res.statusCode} ${ms.toFixed(1)}ms ${bytes}B${res.logNote ? ` ${res.logNote}` : ''}\n`,
+      );
     });
     try {
       await handle(req, res, url);
     } catch (err) {
-      if (res.headersSent) { res.destroy(); return; }
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
       if (err instanceof HttpError) {
         const body = { error: err.code };
         if (err.detail) body.detail = err.detail;

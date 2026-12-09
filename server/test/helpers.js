@@ -27,14 +27,19 @@ export async function startServer(env = {}) {
   });
   let stdout = '';
   let stderr = '';
-  proc.stderr.on('data', (c) => { stderr += c; });
+  proc.stderr.on('data', (c) => {
+    stderr += c;
+  });
   const exited = new Promise((resolve) => proc.on('exit', (code, signal) => resolve({ code, signal })));
   const port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 10_000);
     proc.stdout.on('data', (c) => {
       stdout += c;
       const m = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(stdout);
-      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+      if (m) {
+        clearTimeout(timer);
+        resolve(Number(m[1]));
+      }
     });
     proc.on('exit', () => reject(new Error(`server exited early: ${stderr}`)));
   });
@@ -75,13 +80,22 @@ export function request(port, method, path, { json, body, headers = {}, gzipBody
         const decoded = res.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw;
         const text = decoded.toString('utf8');
         let parsed = null;
-        try { parsed = text ? JSON.parse(text) : null; } catch {}
+        try {
+          parsed = text ? JSON.parse(text) : null;
+        } catch {}
         resolve({ status: res.statusCode, headers: res.headers, raw, text, json: parsed });
       });
-      res.on('error', (e) => { if (!settled) reject(e); });
+      res.on('error', (e) => {
+        if (!settled) reject(e);
+      });
     });
     // The server may close the socket after answering 413 before the upload finishes.
-    req.on('error', (e) => { if (!settled) setTimeout(() => { if (!settled) reject(e); }, 200); });
+    req.on('error', (e) => {
+      if (!settled)
+        setTimeout(() => {
+          if (!settled) reject(e);
+        }, 200);
+    });
     if (payload !== undefined) req.end(payload);
     else req.end();
   });
@@ -125,8 +139,18 @@ export function makeSegments({ seed = 1, duration = 600, coverage = 1, noise = 0
 }
 
 export function makeUpload({
-  keys, installId = install(), source = 'whisper', model = 'large-v3-turbo', duration = 600, coverage = 1,
-  seed = 1, noise = 0, noiseSeed, translation = null, trRatio = 1, ...rest
+  keys,
+  installId = install(),
+  source = 'whisper',
+  model = 'large-v3-turbo',
+  duration = 600,
+  coverage = 1,
+  seed = 1,
+  noise = 0,
+  noiseSeed,
+  translation = null,
+  trRatio = 1,
+  ...rest
 }) {
   const segments = makeSegments({ seed, duration, coverage, noise, noiseSeed });
   let tr = null;
@@ -140,7 +164,16 @@ export function makeUpload({
     };
   }
   return {
-    keys, title: 'Test episode', show: 'Test show', duration, source, model, language: 'en', segments,
-    translation: tr, client: { app: 'subcast', version: '0.2.0', install: installId }, ...rest,
+    keys,
+    title: 'Test episode',
+    show: 'Test show',
+    duration,
+    source,
+    model,
+    language: 'en',
+    segments,
+    translation: tr,
+    client: { app: 'subcast', version: '0.2.0', install: installId },
+    ...rest,
   };
 }

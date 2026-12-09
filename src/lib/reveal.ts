@@ -57,7 +57,11 @@ export function useRevealOnExpand() {
       if (!btn || btn.hasAttribute("aria-haspopup")) return;
       const before = new Set(following(btn));
       // After React has rendered the opened content.
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (btn.getAttribute("aria-expanded") === "true") reveal(btn, before); }));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (btn.getAttribute("aria-expanded") === "true") reveal(btn, before);
+        }),
+      );
     };
     // Capture: note what was there before React renders the opened content.
     document.addEventListener("click", onClick, true);

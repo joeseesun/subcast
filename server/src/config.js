@@ -5,11 +5,7 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 
 export const VERSION = pkg.version;
 
-export const DEFAULT_ORIGINS = [
-  'http://localhost:14327',
-  'tauri://localhost',
-  'https://subcast.qiaomu.ai',
-];
+export const DEFAULT_ORIGINS = ['http://localhost:14327', 'tauri://localhost', 'https://subcast.qiaomu.ai'];
 
 function int(env, name, fallback, min = 0) {
   const raw = env[name];
@@ -20,7 +16,10 @@ function int(env, name, fallback, min = 0) {
 }
 
 export function loadConfig(env = process.env) {
-  const origins = (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const origins = (env.CORS_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   return {
     host: env.HOST || '127.0.0.1',
     port: int(env, 'PORT', 8787),

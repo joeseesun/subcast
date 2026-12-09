@@ -5,9 +5,7 @@ import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { HttpError } from './validate.js';
 import { computeSketch, similarity, sketchFromBlob, sketchToBuffer } from './textsim.js';
-import {
-  DUPLICATE_THRESHOLD, MAX_VERSIONS, REPORT_WEIGHTS, compareRank, median, qualityWeight, scoreOf,
-} from './score.js';
+import { DUPLICATE_THRESHOLD, MAX_VERSIONS, REPORT_WEIGHTS, compareRank, median, qualityWeight, scoreOf } from './score.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS episodes (
@@ -88,7 +86,6 @@ const MIGRATIONS = {
 };
 const SCHEMA_VERSION = 2;
 
-
 const META_COLUMNS = `id, episode_id, install_hash, source, model, duration, max_end, seg_count, quality, sketch,
   tr_engine, tr_ratio, votes, report_weight, score, created_at, fp IS NOT NULL AS has_fp`;
 
@@ -162,7 +159,8 @@ export class Store {
       guideFor: p(`SELECT g.lang, g.model, g.text, g.created_at FROM guides g
         WHERE g.episode_id IN (SELECT episode_id FROM episode_keys WHERE key IN (?, ?, ?, ?)) ORDER BY g.created_at LIMIT 1`),
       guideOf: p('SELECT install_hash FROM guides WHERE episode_id = ?'),
-      putGuide: p(`INSERT INTO guides (episode_id, install_hash, lang, model, text, chars, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      putGuide:
+        p(`INSERT INTO guides (episode_id, install_hash, lang, model, text, chars, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(episode_id) DO UPDATE SET install_hash = excluded.install_hash, lang = excluded.lang, model = excluded.model,
         text = excluded.text, chars = excluded.chars, updated_at = excluded.updated_at`),
       insertKey: p('INSERT OR IGNORE INTO episode_keys (key, episode_id) VALUES (?, ?)'),
@@ -245,9 +243,11 @@ export class Store {
         const audio = row.audio_bytes
           ? JSON.stringify({ bytes: row.audio_bytes, etag: row.audio_etag || '', secs: row.audio_secs, fp: !!row.has_fp })
           : 'null';
-        return `{"id":${JSON.stringify(row.id)},"source":${JSON.stringify(row.source)},"model":${JSON.stringify(row.model)},`
-          + `"language":${JSON.stringify(row.language)},"segments":${unz(row.segments)},"translation":${translation},"audio":${audio},`
-          + `"score":${Math.round(row.score * 1000) / 1000},"versions":${versions},"createdAt":${row.created_at}}`;
+        return (
+          `{"id":${JSON.stringify(row.id)},"source":${JSON.stringify(row.source)},"model":${JSON.stringify(row.model)},` +
+          `"language":${JSON.stringify(row.language)},"segments":${unz(row.segments)},"translation":${translation},"audio":${audio},` +
+          `"score":${Math.round(row.score * 1000) / 1000},"versions":${versions},"createdAt":${row.created_at}}`
+        );
       },
     };
   }
@@ -344,11 +344,30 @@ export class Store {
     const au = p.audio;
     const audioCols = [au?.bytes ?? null, au?.etag ?? null, au?.secs ?? null, au?.fpAlgo ?? null, au?.fp ? gzipSync(au.fp) : null];
 
-    const insert = (episodeId) => this.q.insertVersion.run(
-      cand.id, episodeId, installHash, cand.source, cand.model, cand.language, cand.duration, cand.maxEnd,
-      cand.segCount, cand.quality, segBlob, sketchBlob, tr?.lang ?? null, tr?.engine ?? null, tr?.model ?? null,
-      cand.trRatio, trBlob, p.client.version, now, now, ...audioCols,
-    );
+    const insert = (episodeId) =>
+      this.q.insertVersion.run(
+        cand.id,
+        episodeId,
+        installHash,
+        cand.source,
+        cand.model,
+        cand.language,
+        cand.duration,
+        cand.maxEnd,
+        cand.segCount,
+        cand.quality,
+        segBlob,
+        sketchBlob,
+        tr?.lang ?? null,
+        tr?.engine ?? null,
+        tr?.model ?? null,
+        cand.trRatio,
+        trBlob,
+        p.client.version,
+        now,
+        now,
+        ...audioCols,
+      );
 
     return this.tx(() => {
       const { episodeId, merged } = this.resolveEpisode(p.keys, p, now);
@@ -361,7 +380,10 @@ export class Store {
       let bestSim = 0;
       for (const v of others) {
         const sim = similarity(sketch, v.sketch);
-        if (sim >= DUPLICATE_THRESHOLD && sim > bestSim) { dup = v; bestSim = sim; }
+        if (sim >= DUPLICATE_THRESHOLD && sim > bestSim) {
+          dup = v;
+          bestSim = sim;
+        }
       }
 
       const ref = median([...others.map((v) => v.duration), cand.duration]);
@@ -377,18 +399,36 @@ export class Store {
         // (its own, the new upload's, or its segments with the new translation) scores highest.
         const base = { ...dup, votes: this.q.countVotes.get(dup.id).n };
         const current = scoreOf(base, ref).score;
-        const asNew = scoreOf({ ...base, quality: cand.quality, maxEnd: cand.maxEnd, trRatio: cand.trRatio, trEngine: cand.trEngine }, ref).score;
-        const withTr = tr && cand.segCount === dup.segCount
-          ? scoreOf({ ...base, trRatio: cand.trRatio, trEngine: cand.trEngine }, ref).score
-          : -1;
+        const asNew = scoreOf(
+          { ...base, quality: cand.quality, maxEnd: cand.maxEnd, trRatio: cand.trRatio, trEngine: cand.trEngine },
+          ref,
+        ).score;
+        const withTr =
+          tr && cand.segCount === dup.segCount ? scoreOf({ ...base, trRatio: cand.trRatio, trEngine: cand.trEngine }, ref).score : -1;
         const EPS = 0.005;
         // Subtitles that carry their audio's fingerprint can be lined up with any cut of the episode, so they take
         // over a fingerprint-less version that scores the same.
         const gainsFp = !!au?.fp && !dup.hasFp;
         if ((asNew > current + EPS || (gainsFp && asNew >= current - EPS)) && asNew >= withTr) {
-          this.q.replaceContent.run(cand.source, cand.model, cand.language, cand.duration, cand.maxEnd, cand.segCount,
-            cand.quality, segBlob, sketchBlob, tr?.lang ?? null, tr?.engine ?? null, tr?.model ?? null, cand.trRatio,
-            trBlob, now, ...audioCols, dup.id);
+          this.q.replaceContent.run(
+            cand.source,
+            cand.model,
+            cand.language,
+            cand.duration,
+            cand.maxEnd,
+            cand.segCount,
+            cand.quality,
+            segBlob,
+            sketchBlob,
+            tr?.lang ?? null,
+            tr?.engine ?? null,
+            tr?.model ?? null,
+            cand.trRatio,
+            trBlob,
+            now,
+            ...audioCols,
+            dup.id,
+          );
           action = 'upgraded';
         } else if (withTr > current + EPS) {
           this.q.replaceTranslation.run(tr.lang, tr.engine, tr.model, cand.trRatio, trBlob, now, dup.id);
@@ -460,15 +500,18 @@ export class Store {
     s.bySource = Object.fromEntries(this.q.bySource.all().map((r) => [r.source, r.n]));
     let bytes = 0;
     for (const suffix of ['', '-wal']) {
-      try { bytes += statSync(this.dbPath + suffix).size; } catch {}
+      try {
+        bytes += statSync(this.dbPath + suffix).size;
+      } catch {}
     }
     s.dbBytes = bytes;
     return s;
   }
 
   close() {
-    try { this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {}
     this.db.close();
   }
 }
-

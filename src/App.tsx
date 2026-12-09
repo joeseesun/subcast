@@ -39,7 +39,9 @@ import { EqBars } from "./components/Illustrations";
 export default function App() {
   useReadingSettings();
   useRevealOnExpand();
-  const { ready, view, addOpen, manageOpen, init } = useStore(useShallow((s) => ({ ready: s.ready, view: s.view, addOpen: s.addOpen, manageOpen: s.manageOpen, init: s.init })));
+  const { ready, view, addOpen, manageOpen, init } = useStore(
+    useShallow((s) => ({ ready: s.ready, view: s.view, addOpen: s.addOpen, manageOpen: s.manageOpen, init: s.init })),
+  );
 
   useEffect(() => {
     startJobListeners();
@@ -47,18 +49,35 @@ export default function App() {
     void loadFavorites();
     startUpdateChecks();
     // Listening time is flushed when playback stops, not only every 20 s.
-    const offPlaying = useStore.subscribe((s, prev) => { if (prev.playing && !s.playing && s.current) noteListening(s.current, false); });
-    window.addEventListener("beforeunload", () => { const c = useStore.getState().current; if (c) noteListening(c, false); });
+    const offPlaying = useStore.subscribe((s, prev) => {
+      if (prev.playing && !s.playing && s.current) noteListening(s.current, false);
+    });
+    window.addEventListener("beforeunload", () => {
+      const c = useStore.getState().current;
+      if (c) noteListening(c, false);
+    });
     // Local AI agents (Claude Code and the like): found once settings are loaded, put to work if nothing else is set up.
-    void init().then(() => { void firstRunSetup(); void detectAgents(); window.setTimeout(() => void remindReview(), 4000); });
+    void init().then(() => {
+      void firstRunSetup();
+      void detectAgents();
+      window.setTimeout(() => void remindReview(), 4000);
+    });
     // Rendered: tells the app a hot-updated interface works (otherwise it falls back on its own; see ota.rs).
-    void api.uiReady().then((info) => useStore.setState({ uiBuild: info.build })).catch(() => {});
+    void api
+      .uiReady()
+      .then((info) => useStore.setState({ uiBuild: info.build }))
+      .catch(() => {});
     // Shortcuts come from one registry (lib/shortcuts.ts), so Settings › 快捷键 can change them.
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable], [role=separator], .shortcut-recorder");
+      const typing = (e.target as HTMLElement).closest?.(
+        "input, textarea, select, [contenteditable], [role=separator], .shortcut-recorder",
+      );
       if (!typing) {
         const mod = IS_MAC ? e.metaKey : e.ctrlKey;
-        if ((mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]")) || (!IS_MAC && e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) {
+        if (
+          (mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]")) ||
+          (!IS_MAC && e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"))
+        ) {
           e.preventDefault();
           const st = useStore.getState();
           if (e.key === "[" || e.key === "ArrowLeft") st.back();
@@ -95,16 +114,33 @@ export default function App() {
         nextLine: () => lineSeek(1),
         speedUp: () => stepRate(1),
         speedDown: () => stepRate(-1),
-        mute: () => { useStore.getState().notify(toggleMute() ? t("已静音") : t("已取消静音")); },
-        volumeUp: () => { useStore.getState().notify(t("音量 {n}%", { n: Math.round(stepVolume(1) * 100) })); },
-        volumeDown: () => { useStore.getState().notify(t("音量 {n}%", { n: Math.round(stepVolume(-1) * 100) })); },
+        mute: () => {
+          useStore.getState().notify(toggleMute() ? t("已静音") : t("已取消静音"));
+        },
+        volumeUp: () => {
+          useStore.getState().notify(t("音量 {n}%", { n: Math.round(stepVolume(1) * 100) }));
+        },
+        volumeDown: () => {
+          useStore.getState().notify(t("音量 {n}%", { n: Math.round(stepVolume(-1) * 100) }));
+        },
         fullscreen: () => toggleTheater(),
         subtitleMode: () => cycleMode(),
         subBigger: () => stepSubScale(1),
         subSmaller: () => stepSubScale(-1),
-        toggleSidebar: () => { const l = useLayout.getState(); l.put({ sideOpen: !l.sideOpen }); },
-        togglePanel: () => { const l = useLayout.getState(); l.put({ panelOpen: !l.panelOpen }); },
-        search: () => { const box = document.querySelector<HTMLInputElement>(".top-search input"); if (!box) return false; box.focus(); box.select(); },
+        toggleSidebar: () => {
+          const l = useLayout.getState();
+          l.put({ sideOpen: !l.sideOpen });
+        },
+        togglePanel: () => {
+          const l = useLayout.getState();
+          l.put({ panelOpen: !l.panelOpen });
+        },
+        search: () => {
+          const box = document.querySelector<HTMLInputElement>(".top-search input");
+          if (!box) return false;
+          box.focus();
+          box.select();
+        },
         settings: () => useStore.getState().openSettings(),
         keysHelp: () => useKeysHelp.setState((s) => ({ open: !s.open })),
       };
@@ -121,7 +157,10 @@ export default function App() {
       if (now - (scrollLast.get(el) ?? 0) < 150) return;
       scrollLast.set(el, now);
       window.clearTimeout(scrollTimers.get(el));
-      scrollTimers.set(el, window.setTimeout(() => el.classList.remove("is-scrolling"), 900));
+      scrollTimers.set(
+        el,
+        window.setTimeout(() => el.classList.remove("is-scrolling"), 900),
+      );
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     const offMenu = listen("open-settings", () => useStore.getState().openSettings());
@@ -131,23 +170,51 @@ export default function App() {
       localStorage.setItem("sharedNoticeShown", "1");
       useStore.getState().notify(t("你的字幕已匿名分享给其他听友（设置 › 通用 可关闭）"));
     });
-    return () => { offPlaying(); window.removeEventListener("keydown", onKey); document.removeEventListener("scroll", onScroll, { capture: true }); void offMenu.then((f) => f()); void offShared.then((f) => f()); };
+    return () => {
+      offPlaying();
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      void offMenu.then((f) => f());
+      void offShared.then((f) => f());
+    };
   }, []);
 
   const { sidebar, sideOpen, put: putLayout } = useLayout(useShallow((l) => ({ sidebar: l.sidebar, sideOpen: l.sideOpen, put: l.put })));
   const keysHelp = useKeysHelp((s) => s.open);
   const lang = useLang((s) => s.lang); // re-render the tree when the interface language changes
-  if (!ready) return <div className="boot" role="status" aria-label={t("正在启动")}><EqBars /></div>;
+  if (!ready)
+    return (
+      <div className="boot" role="status" aria-label={t("正在启动")}>
+        <EqBars />
+      </div>
+    );
   return (
-    <div className={`app ${sideOpen ? "" : "side-collapsed"}`} style={{ "--sidebar-w": `${sideOpen ? sidebar : 72}px` } as React.CSSProperties}>
+    <div
+      className={`app ${sideOpen ? "" : "side-collapsed"}`}
+      style={{ "--sidebar-w": `${sideOpen ? sidebar : 72}px` } as React.CSSProperties}
+    >
       <Sidebar />
-      <Splitter value={sideOpen ? sidebar : 72} min={SIDEBAR.min} max={SIDEBAR.max} def={SIDEBAR.def} snap={SIDEBAR.snap} edge="right" label={t("侧栏宽度")} onChange={(w) => putLayout({ sidebar: w, sideOpen: true })} onCollapse={() => putLayout({ sideOpen: false })} />
+      <Splitter
+        value={sideOpen ? sidebar : 72}
+        min={SIDEBAR.min}
+        max={SIDEBAR.max}
+        def={SIDEBAR.def}
+        snap={SIDEBAR.snap}
+        edge="right"
+        label={t("侧栏宽度")}
+        onChange={(w) => putLayout({ sidebar: w, sideOpen: true })}
+        onCollapse={() => putLayout({ sideOpen: false })}
+      />
       <Main view={view} lang={lang} />
       <MiniPlayer />
       <AudioEngine />
       <VideoDock />
       {keysHelp && <KeysHelp />}
-      {addOpen && <Suspense fallback={null}><AddDialog /></Suspense>}
+      {addOpen && (
+        <Suspense fallback={null}>
+          <AddDialog />
+        </Suspense>
+      )}
       {manageOpen && <ManageSubs />}
       <SelectionTools />
       <VideoClipDialog />
@@ -166,13 +233,21 @@ const Main = memo(function Main({ view }: { view: View; lang: string }) {
       {view.kind !== "episode" && <TopBar />}
       {view.kind === "latest" && <LatestView />}
       {view.kind === "recent" && <RecentView />}
-      {view.kind === "stats" && <Suspense fallback={null}><StatsView /></Suspense>}
+      {view.kind === "stats" && (
+        <Suspense fallback={null}>
+          <StatsView />
+        </Suspense>
+      )}
       {view.kind === "discover" && <DiscoverView />}
       {view.kind === "downloads" && <DownloadsView />}
       {view.kind === "show" && <ShowView key={view.id} id={view.id} />}
       {view.kind === "channel" && <ChannelView key={view.input} input={view.input} />}
       {view.kind === "episode" && <EpisodeView key={view.id} id={view.id} />}
-      {view.kind === "settings" && <Suspense fallback={null}><SettingsView /></Suspense>}
+      {view.kind === "settings" && (
+        <Suspense fallback={null}>
+          <SettingsView />
+        </Suspense>
+      )}
       {view.kind === "words" && <WordsView />}
     </main>
   );

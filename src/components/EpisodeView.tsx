@@ -7,15 +7,44 @@ import { rememberEpisodes, updateCachedProgress } from "../lib/cache";
 
 class PanelBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
-  static getDerivedStateFromError(e: Error) { return { error: e.message }; }
+  static getDerivedStateFromError(e: Error) {
+    return { error: e.message };
+  }
   render() {
     return this.state.error ? (
-      <div className="panel-empty"><p className="lead">{t("这里出了点问题")}</p><p className="muted small">{this.state.error}</p>
-        <button className="btn" onClick={() => this.setState({ error: null })}>{t("重试")}</button></div>
-    ) : this.props.children;
+      <div className="panel-empty">
+        <p className="lead">{t("这里出了点问题")}</p>
+        <p className="muted small">{this.state.error}</p>
+        <button className="btn" onClick={() => this.setState({ error: null })}>
+          {t("重试")}
+        </button>
+      </div>
+    ) : (
+      this.props.children
+    );
   }
 }
-import { ArrowDownToLine, BookOpen, Captions, Check, ChevronDown, ScrollText, ExternalLink, MessageCircle, PanelRightClose, PanelRightOpen, Play, FolderOpen, Trash2, Youtube, Bookmark, Pause, UserPlus, UserCheck, Loader2 } from "lucide-react";
+import {
+  ArrowDownToLine,
+  BookOpen,
+  Captions,
+  Check,
+  ChevronDown,
+  ScrollText,
+  ExternalLink,
+  MessageCircle,
+  PanelRightClose,
+  PanelRightOpen,
+  Play,
+  FolderOpen,
+  Trash2,
+  Youtube,
+  Bookmark,
+  Pause,
+  UserPlus,
+  UserCheck,
+  Loader2,
+} from "lucide-react";
 import { BookArt, DoneCheck, EmptyState } from "./Illustrations";
 import { Splitter } from "./Splitter";
 import { DeepRead } from "./DeepRead";
@@ -49,7 +78,10 @@ const TAB_NAMES: Record<Tab, string> = { transcript: tk("字幕"), deep: tk("乔
 function pieceIndex(ps: string[], progress: number): number {
   const total = ps.reduce((n, p) => n + p.length, 0) || 1;
   let acc = 0;
-  for (let k = 0; k < ps.length; k++) { acc += ps[k].length; if (acc / total >= progress) return k; }
+  for (let k = 0; k < ps.length; k++) {
+    acc += ps[k].length;
+    if (acc / total >= progress) return k;
+  }
   return ps.length - 1;
 }
 
@@ -62,24 +94,35 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
   // Something only this audio has (an ad, most likely): say so instead of holding a line that isn't being said.
   const gapLeft = useStore((s) => (s.current?.id === ep.id && s.gapEnd && s.rawTime != null ? Math.ceil(s.gapEnd - s.rawTime) : 0));
   const segs = transcript?.segments;
-  const pos = useStore(useShallow((s) => {
-    if (!segs?.length) return { i: -1, k: 0 };
-    const t = s.current?.id === ep.id ? s.time : ep.progress;
-    const i = Math.max(0, activeIndex(segs, t));
-    const seg = segs[i];
-    if (!seg) return { i: -1, k: 0 };
-    const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
-    const cjk = /[一-鿿]/.test(seg.text);
-    const origPs = pieces(seg.text, cjk);
-    return { i, k: pieceIndex(origPs, progress) };
-  }));
-  if (!transcript || mode === "off") return null;
-  if (gapLeft > 0) return (
-    <div className="asub asub-gap" aria-live="off">
-      <p>{t("这一段只在你的音频里，多半是广告，{n} 秒后回到正文", { n: gapLeft })}</p>
-      <button className="btn ghost sm" onClick={() => { const s = useStore.getState(); if (s.gapEnd) s.player?.seekRaw?.(s.gapEnd); }}>{t("跳过")}</button>
-    </div>
+  const pos = useStore(
+    useShallow((s) => {
+      if (!segs?.length) return { i: -1, k: 0 };
+      const t = s.current?.id === ep.id ? s.time : ep.progress;
+      const i = Math.max(0, activeIndex(segs, t));
+      const seg = segs[i];
+      if (!seg) return { i: -1, k: 0 };
+      const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
+      const cjk = /[一-鿿]/.test(seg.text);
+      const origPs = pieces(seg.text, cjk);
+      return { i, k: pieceIndex(origPs, progress) };
+    }),
   );
+  if (!transcript || mode === "off") return null;
+  if (gapLeft > 0)
+    return (
+      <div className="asub asub-gap" aria-live="off">
+        <p>{t("这一段只在你的音频里，多半是广告，{n} 秒后回到正文", { n: gapLeft })}</p>
+        <button
+          className="btn ghost sm"
+          onClick={() => {
+            const s = useStore.getState();
+            if (s.gapEnd) s.player?.seekRaw?.(s.gapEnd);
+          }}
+        >
+          {t("跳过")}
+        </button>
+      </div>
+    );
   if (!segs?.length || pos.i < 0) return null;
   const { i, k } = pos;
   const seg = segs[i];
@@ -93,22 +136,38 @@ function AudioSubtitles({ ep }: { ep: Episode }) {
   const nextSeg = segs[i + 1];
   const nextZh = items?.[i + 1];
   const nowLine = { orig: origPs[k], zh: zhPs.length ? (zhPs.length === origPs.length ? zhPs[k] : zhPs[kz]) : undefined };
-  const nextLine = k + 1 < origPs.length
-    ? { orig: origPs[k + 1], zh: zhPs.length ? (zhPs.length === origPs.length ? zhPs[k + 1] : kz + 1 < zhPs.length ? zhPs[kz + 1] : undefined) : undefined }
-    : nextSeg ? { orig: pieces(nextSeg.text, cjk(nextSeg.text))[0], zh: nextZh ? pieces(nextZh, true)[0] : undefined } : null;
+  const nextLine =
+    k + 1 < origPs.length
+      ? {
+          orig: origPs[k + 1],
+          zh: zhPs.length ? (zhPs.length === origPs.length ? zhPs[k + 1] : kz + 1 < zhPs.length ? zhPs[kz + 1] : undefined) : undefined,
+        }
+      : nextSeg
+        ? { orig: pieces(nextSeg.text, cjk(nextSeg.text))[0], zh: nextZh ? pieces(nextZh, true)[0] : undefined }
+        : null;
   const line = (l: { orig: string; zh?: string }, role: "now" | "next", key: string) => (
     <div key={key} className={`asub-line ${role}`} aria-hidden={role === "next"}>
       {l.zh && mode !== "original" && <p className="sub-zh">{l.zh}</p>}
       {(mode !== "translation" || !l.zh) && <p className="sub-orig">{l.orig}</p>}
     </div>
   );
-  return <div className="asub" aria-live="off">{line(nowLine, "now", `${i}-${k}`)}{nextLine && line(nextLine, "next", `${i}-${k}-n`)}</div>;
+  return (
+    <div className="asub" aria-live="off">
+      {line(nowLine, "now", `${i}-${k}`)}
+      {nextLine && line(nextLine, "next", `${i}-${k}-n`)}
+    </div>
+  );
 }
 
 function SubtitleOverlay({ ep }: { ep: Episode }) {
   const has = useJobs((s) => !!s.transcripts[ep.id]);
   if (!has) return null;
-  return <><SubtitleLine ep={ep} /><SubtitleTune ep={ep} /></>;
+  return (
+    <>
+      <SubtitleLine ep={ep} />
+      <SubtitleTune ep={ep} />
+    </>
+  );
 }
 
 /** The line being spoken, over the video. Dragging it moves the subtitles up or down (kept for every video); a
@@ -124,21 +183,23 @@ function SubtitleLine({ ep }: { ep: Episode }) {
   useEffect(() => () => window.clearTimeout(click.current), []);
   // Only the piece being shown is subscribed to, so the overlay re-renders when the words change, not every tick.
   const segs = transcript?.segments;
-  const cue = useStore(useShallow((s) => {
-    if (!segs?.length) return { i: -1, orig: "", zh: "" };
-    const t = s.current?.id === ep.id ? s.time : ep.progress;
-    const i = activeIndex(segs, t);
-    const seg = segs[i];
-    if (!seg || t > seg.end + 1.5) return { i: -1, orig: "", zh: "" };
-    const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
-    const cjk = /[一-鿿]/.test(seg.text);
-    const zhRaw = items?.[i];
-    return {
-      i,
-      orig: pieceAt(seg.text, cjk, progress),
-      zh: zhRaw ? pieceAt(zhRaw, true, progress) : "",
-    };
-  }));
+  const cue = useStore(
+    useShallow((s) => {
+      if (!segs?.length) return { i: -1, orig: "", zh: "" };
+      const t = s.current?.id === ep.id ? s.time : ep.progress;
+      const i = activeIndex(segs, t);
+      const seg = segs[i];
+      if (!seg || t > seg.end + 1.5) return { i: -1, orig: "", zh: "" };
+      const progress = Math.min(1, Math.max(0, (t - seg.start) / Math.max(0.5, seg.end - seg.start)));
+      const cjk = /[一-鿿]/.test(seg.text);
+      const zhRaw = items?.[i];
+      return {
+        i,
+        orig: pieceAt(seg.text, cjk, progress),
+        zh: zhRaw ? pieceAt(zhRaw, true, progress) : "",
+      };
+    }),
+  );
   if (mode === "off" || cue.i < 0) return null;
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     const video = e.currentTarget.closest<HTMLElement>(".video");
@@ -151,18 +212,35 @@ function SubtitleLine({ ep }: { ep: Episode }) {
     if (!d) return;
     const dy = d.y - e.clientY;
     if (!d.moved && Math.abs(dy) < 4) return;
-    if (!d.moved) { d.moved = true; setDragging(true); }
+    if (!d.moved) {
+      d.moved = true;
+      setDragging(true);
+    }
     setSubLift(d.lift + (dy / d.h) * 100);
   };
   const up = () => {
     const d = drag.current;
     drag.current = null;
     setDragging(false);
-    if (d && !d.moved) { window.clearTimeout(click.current); click.current = window.setTimeout(() => useStore.getState().player?.toggle(), 260); }
+    if (d && !d.moved) {
+      window.clearTimeout(click.current);
+      click.current = window.setTimeout(() => useStore.getState().player?.toggle(), 260);
+    }
   };
   return (
     <div className="subtitle-overlay">
-      <div className={`sub-box ${dragging ? "dragging" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={(e) => { e.stopPropagation(); window.clearTimeout(click.current); setSubLift(0); }}>
+      <div
+        className={`sub-box ${dragging ? "dragging" : ""}`}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          window.clearTimeout(click.current);
+          setSubLift(0);
+        }}
+      >
         {cue.zh && mode !== "original" && <p className="sub-zh">{cue.zh}</p>}
         {(mode !== "translation" || !cue.zh) && <p className="sub-orig">{cue.orig}</p>}
       </div>
@@ -199,7 +277,9 @@ async function subscriptionInput(ep: Episode): Promise<string | null> {
       try {
         const feed = (JSON.parse(raw) as { feedUrl?: string }).feedUrl;
         if (feed) return feed;
-      } catch { /* not a show */ }
+      } catch {
+        /* not a show */
+      }
     }
   }
   if (ep.videoId) return api.youtubeChannelFeed(ep.videoId);
@@ -209,11 +289,16 @@ async function subscriptionInput(ep: Episode): Promise<string | null> {
 /** Subscribes to the show this episode belongs to. Already subscribed: the same button unsubscribes, after a confirm. */
 function SubscribeShowButton({ ep }: { ep: Episode }) {
   const [input, setInput] = useState<string | null>(null);
-  const show = useStore((s) => s.shows.find((x) => x.id === ep.showId || (input && (
-    sameFeed(x.feedUrl, input) ||
-    (input.startsWith("https://www.youtube.com/feeds/videos.xml?playlist_id=UULF") &&
-      x.feedUrl === input.replace("playlist_id=UULF", "channel_id=UC"))
-  ))));
+  const show = useStore((s) =>
+    s.shows.find(
+      (x) =>
+        x.id === ep.showId ||
+        (input &&
+          (sameFeed(x.feedUrl, input) ||
+            (input.startsWith("https://www.youtube.com/feeds/videos.xml?playlist_id=UULF") &&
+              x.feedUrl === input.replace("playlist_id=UULF", "channel_id=UC")))),
+    ),
+  );
   const reloadShows = useStore((s) => s.reloadShows);
   const notify = useStore((s) => s.notify);
   const [busy, setBusy] = useState(false);
@@ -222,35 +307,61 @@ function SubscribeShowButton({ ep }: { ep: Episode }) {
   useEffect(() => {
     if (show || input) return;
     let active = true;
-    void subscriptionInput(ep).then((feed) => { if (active) setInput(feed); }).catch(() => {});
-    return () => { active = false; };
+    void subscriptionInput(ep)
+      .then((feed) => {
+        if (active) setInput(feed);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [ep, show, input]);
 
   const subscribe = async () => {
     setBusy(true);
     try {
-      const feed = input ?? await subscriptionInput(ep);
-      if (!feed) { notify(t("找不到这个节目的订阅源")); return; }
+      const feed = input ?? (await subscriptionInput(ep));
+      if (!feed) {
+        notify(t("找不到这个节目的订阅源"));
+        return;
+      }
       const r = await api.addSubscription(feed);
-      if (!r.show) { notify(t("找不到这个节目的订阅源")); return; }
+      if (!r.show) {
+        notify(t("找不到这个节目的订阅源"));
+        return;
+      }
       setInput(r.show.feedUrl);
       await reloadShows();
       notify(t("已订阅「{name}」", { name: showName(r.show.title) }));
-    } catch (e) { notify(errorText(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      notify(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
   const unsubscribe = async () => {
     if (!show) return;
     const label = showName(show.title);
     setBusy(true);
     try {
-      if (!(await ask({ title: t("取消订阅「{name}」？", { name: label }), message: t("已生成的字幕、精读和收听进度会保留。"), ok: t("取消订阅"), danger: true }))) return;
+      if (
+        !(await ask({
+          title: t("取消订阅「{name}」？", { name: label }),
+          message: t("已生成的字幕、精读和收听进度会保留。"),
+          ok: t("取消订阅"),
+          danger: true,
+        }))
+      )
+        return;
       await api.removeShow(show.id, ep.id);
       setInput(show.feedUrl);
       await reloadShows();
       notify(t("已取消订阅「{name}」", { name: label }));
-    } catch (e) { notify(errorText(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      notify(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <button
@@ -279,7 +390,12 @@ export function EpisodeView({ id }: { id: string }) {
       if (!e || !live) return;
       // 乔木精读 episodes learn their audio address from their page the first time they are opened.
       if (e.transcriptType === "qiaomu" && !e.audioUrl) {
-        try { await api.qiaomuDetail(e.id); e = (await api.getEpisode(id)) ?? e; } catch { /* plays video, or shows the error later */ }
+        try {
+          await api.qiaomuDetail(e.id);
+          e = (await api.getEpisode(id)) ?? e;
+        } catch {
+          /* plays video, or shows the error later */
+        }
       }
       if (!live) return;
       rememberEpisodes([e]);
@@ -310,9 +426,39 @@ export function EpisodeView({ id }: { id: string }) {
 function withStamps(text: string, seek: (s: number) => void): ReactNode[] {
   return text.split(/(https?:\/\/[^\s<>"'）)】]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b)/g).map((part, i) => {
     if (i % 2 === 0) return part;
-    if (/^https?:/.test(part)) return <a key={i} href={part} className="notes-link" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openUrl(part); }}>{part.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)}</a>;
-    const sec = part.split(":").map(Number).reduce((a, b) => a * 60 + b, 0);
-    return <button key={i} type="button" className="stamp" title={t("跳到这里播放")} onClick={(e) => { e.stopPropagation(); seek(sec); }}>{part}</button>;
+    if (/^https?:/.test(part))
+      return (
+        <a
+          key={i}
+          href={part}
+          className="notes-link"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void openUrl(part);
+          }}
+        >
+          {part.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)}
+        </a>
+      );
+    const sec = part
+      .split(":")
+      .map(Number)
+      .reduce((a, b) => a * 60 + b, 0);
+    return (
+      <button
+        key={i}
+        type="button"
+        className="stamp"
+        title={t("跳到这里播放")}
+        onClick={(e) => {
+          e.stopPropagation();
+          seek(sec);
+        }}
+      >
+        {part}
+      </button>
+    );
   });
 }
 
@@ -323,33 +469,67 @@ function Notes({ ep, text, defaultOpen = false }: { ep: Episode; text: string; d
   // Translated with Google in the background as soon as the page opens, so it is ready before the card is.
   const google = useZhParagraphs(text, !zhAlready);
   const [model, setModel] = useState<{ paras: string[]; by: string; src?: string } | null>(null);
-  const paras = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const paras = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   const srcKey = `${text.length}:${text.slice(0, 40)}`;
   const seek = (sec: number) => {
     const s = useStore.getState();
     if (s.current?.id === ep.id) s.player?.seek(sec);
-    else { s.load({ ...ep, progress: sec }); seekSoon(sec); }
+    else {
+      s.load({ ...ep, progress: sec });
+      seekSoon(sec);
+    }
   };
 
   useEffect(() => {
     setModel(null);
-    api.getBlob(ep.id, "notes-zh").then((raw) => { if (raw) try { const m = JSON.parse(raw); if (!m.src || m.src === srcKey) setModel(m); } catch { /* ignore */ } });
+    api.getBlob(ep.id, "notes-zh").then((raw) => {
+      if (raw)
+        try {
+          const m = JSON.parse(raw);
+          if (!m.src || m.src === srcKey) setModel(m);
+        } catch {
+          /* ignore */
+        }
+    });
   }, [ep.id, srcKey]);
 
   const zh = model?.paras.length ? model.paras : google;
   const shown = zhAlready || orig || !zh ? paras : zh;
   return (
     <div className={`notes ${open ? "open" : ""}`}>
-      <div className="notes-head" role="button" tabIndex={0} onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === "Enter" && setOpen(!open)}>
+      <div
+        className="notes-head"
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => e.key === "Enter" && setOpen(!open)}
+      >
         <span>{t("本集简介")}</span>
-        {open && zh && !zhAlready && <span className="notes-by">{model?.paras.length ? t("{name} 翻译", { name: t(model.by) }) : t("谷歌翻译")}</span>}
-        {open && zh && !zhAlready && <button className="link-btn" onClick={(e) => { e.stopPropagation(); setOrig(!orig); }}>{orig ? t("看中文") : t("原文")}</button>}
+        {open && zh && !zhAlready && (
+          <span className="notes-by">{model?.paras.length ? t("{name} 翻译", { name: t(model.by) }) : t("谷歌翻译")}</span>
+        )}
+        {open && zh && !zhAlready && (
+          <button
+            className="link-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOrig(!orig);
+            }}
+          >
+            {orig ? t("看中文") : t("原文")}
+          </button>
+        )}
         <ChevronDown size={14} className={open ? "flip" : ""} />
       </div>
       {open && (
         <div className="notes-body">
           {!zh && !orig && !zhAlready && <p className="muted small">{t("正在翻译…")}</p>}
-          {shown.map((p, i) => <p key={i}>{withStamps(p, seek)}</p>)}
+          {shown.map((p, i) => (
+            <p key={i}>{withStamps(p, seek)}</p>
+          ))}
         </div>
       )}
     </div>
@@ -364,9 +544,14 @@ function DownloadButton({ ep }: { ep: Episode }) {
   const progress = useOffline((s) => s.active[ep.id]);
   if (!ep.audioUrl && !ep.videoId) return null;
   if (progress !== undefined) {
-    const r = 7, c = 2 * Math.PI * r;
+    const r = 7,
+      c = 2 * Math.PI * r;
     return (
-      <button className="round-btn dl-busy" title={progress == null ? t("正在下载，点一下取消") : t("已下载 {pct}%，点一下取消", { pct: Math.round(progress * 100) })} onClick={() => cancelDownload(ep.id)}>
+      <button
+        className="round-btn dl-busy"
+        title={progress == null ? t("正在下载，点一下取消") : t("已下载 {pct}%，点一下取消", { pct: Math.round(progress * 100) })}
+        onClick={() => cancelDownload(ep.id)}
+      >
         <svg viewBox="0 0 20 20" width="18" height="18" className={progress == null ? "dl-ring spin" : "dl-ring"} aria-hidden>
           <circle cx="10" cy="10" r={r} className="dl-track" />
           <circle cx="10" cy="10" r={r} className="dl-fill" strokeDasharray={c} strokeDashoffset={c * (1 - (progress ?? 0.25))} />
@@ -380,22 +565,78 @@ function DownloadButton({ ep }: { ep: Episode }) {
     const close = () => setMenu(false);
     return (
       <div className="menu-wrap">
-        <button className="round-btn dl-done" title={t("已下载 · {size}", { size: bytes(saved.bytes) })} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><DoneCheck fresh={fresh} /></button>
+        <button
+          className="round-btn dl-done"
+          title={t("已下载 · {size}", { size: bytes(saved.bytes) })}
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <DoneCheck fresh={fresh} />
+        </button>
         {menu && (
           <div className="menu right" role="menu" onMouseLeave={close}>
             <p className="menu-note">{t("已下载 · {size}", { size: bytes(saved.bytes) })}</p>
-            <button role="menuitem" onClick={() => { close(); void api.revealDownload(ep.id).catch((e) => notify(errorText(e))); }}><FolderOpen size={14} /> {t("在文件夹中显示")}</button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                close();
+                void api.revealDownload(ep.id).catch((e) => notify(errorText(e)));
+              }}
+            >
+              <FolderOpen size={14} /> {t("在文件夹中显示")}
+            </button>
             {ep.videoId && !/\.(mp4|m4v|mov|webm)$/i.test(saved.path) && (
-              <button role="menuitem" onClick={() => { close(); void removeDownload(ep.id).then(() => downloadEpisode(ep)); }}><ArrowDownToLine size={14} /> {t("改为下载视频")}</button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  void removeDownload(ep.id).then(() => downloadEpisode(ep));
+                }}
+              >
+                <ArrowDownToLine size={14} /> {t("改为下载视频")}
+              </button>
             )}
-            <button role="menuitem" onClick={() => { close(); go({ kind: "downloads" }); }}><ArrowDownToLine size={14} /> {t("管理全部下载")}</button>
-            <button role="menuitem" className="danger" onClick={() => { close(); void ask({ title: ep.videoId ? t("删除这一集已下载的文件？") : t("删除这一集已下载的音频？"), message: t("之后在线播放，字幕和进度都会保留。"), ok: t("删除"), danger: true }).then((yes) => { if (yes) void removeDownload(ep.id); }); }}><Trash2 size={14} /> {t("删除下载")}</button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                close();
+                go({ kind: "downloads" });
+              }}
+            >
+              <ArrowDownToLine size={14} /> {t("管理全部下载")}
+            </button>
+            <button
+              role="menuitem"
+              className="danger"
+              onClick={() => {
+                close();
+                void ask({
+                  title: ep.videoId ? t("删除这一集已下载的文件？") : t("删除这一集已下载的音频？"),
+                  message: t("之后在线播放，字幕和进度都会保留。"),
+                  ok: t("删除"),
+                  danger: true,
+                }).then((yes) => {
+                  if (yes) void removeDownload(ep.id);
+                });
+              }}
+            >
+              <Trash2 size={14} /> {t("删除下载")}
+            </button>
           </div>
         )}
       </div>
     );
   }
-  return <button className="round-btn" title={ep.audioUrl ? t("下载，离线也能听") : t("下载视频，打开就播，离线也能看")} onClick={() => void downloadEpisode(ep)}><ArrowDownToLine size={15} /></button>;
+  return (
+    <button
+      className="round-btn"
+      title={ep.audioUrl ? t("下载，离线也能听") : t("下载视频，打开就播，离线也能看")}
+      onClick={() => void downloadEpisode(ep)}
+    >
+      <ArrowDownToLine size={15} />
+    </button>
+  );
 }
 
 function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; setTab: (t: Tab) => void; startAudio: boolean }) {
@@ -412,19 +653,32 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
   // Translate foreign-language subtitles whichever tab is open: the video's subtitles need the Chinese too.
   const transcript = useJobs((s) => s.transcripts[ep.id]);
   const mode = useStore((s) => subtitleModeFor(s.settings, ep));
-  useEffect(() => { if (transcript) autoTranslate(ep); }, [transcript, mode]);
+  useEffect(() => {
+    if (transcript) autoTranslate(ep);
+  }, [transcript, mode]);
   const coverToggle = () => {
-    if (isCurrent) { useStore.getState().player?.toggle(); return; }
-    load(ep); playSoon(ep.id);
+    if (isCurrent) {
+      useStore.getState().player?.toggle();
+      return;
+    }
+    load(ep);
+    playSoon(ep.id);
   };
   // When the player controls scroll out of view, a copy docks at the bottom of the column.
   const leftRef = useRef<HTMLElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const [docked, setDocked] = useState(false);
   useEffect(() => {
-    const root = leftRef.current, el = controlsRef.current;
-    if (!root || !el) { setDocked(false); return; }
-    const io = new IntersectionObserver(([e]) => setDocked(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)), { root, threshold: 0 });
+    const root = leftRef.current,
+      el = controlsRef.current;
+    if (!root || !el) {
+      setDocked(false);
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => setDocked(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)), {
+      root,
+      threshold: 0,
+    });
     io.observe(el);
     return () => io.disconnect();
   }, [isCurrent, ep.id]);
@@ -433,7 +687,11 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
   useEffect(() => {
     setFullNotes(null);
     const short = notesText(ep.notes).length < 800;
-    if (short && (ep.videoId || ep.link?.includes("xiaoyuzhoufm.com/episode/"))) void api.fullNotes(ep.id).then((n) => n && setFullNotes(n)).catch(() => {});
+    if (short && (ep.videoId || ep.link?.includes("xiaoyuzhoufm.com/episode/")))
+      void api
+        .fullNotes(ep.id)
+        .then((n) => n && setFullNotes(n))
+        .catch(() => {});
   }, [ep.id]);
   const notes = notesText(fullNotes ?? ep.notes);
   const { panel, panelOpen, put } = useLayout(useShallow((l) => ({ panel: l.panel, panelOpen: l.panelOpen, put: l.put })));
@@ -455,7 +713,13 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
     if (s.current?.id !== ep.id) return;
     // Play was pressed and is still waiting: the other kind of player starts when it is ready.
     const wanted = !!s.loadingSince;
-    s.set({ current: audio ? { ...ep, videoId: undefined, progress: t } : { ...ep, progress: t }, time: t, player: null, playing: false, loadingSince: null });
+    s.set({
+      current: audio ? { ...ep, videoId: undefined, progress: t } : { ...ep, progress: t },
+      time: t,
+      player: null,
+      playing: false,
+      loadingSince: null,
+    });
     if (wanted) playSoon(ep.id);
     if (why) s.notify(why);
   };
@@ -468,67 +732,228 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
 
   return (
     <div className="episode">
-      <div className={`ep-body ${panelOpen ? "" : "panel-collapsed"}`} style={{ "--panel-w": `${panelOpen ? panel : 0}px` } as React.CSSProperties}>
+      <div
+        className={`ep-body ${panelOpen ? "" : "panel-collapsed"}`}
+        style={{ "--panel-w": `${panelOpen ? panel : 0}px` } as React.CSSProperties}
+      >
         <div className="ep-leftcol">
-        <TopBar />
-        <section className="ep-left" ref={leftRef}>
-          <div className="ep-title-block">
-            <div className="ep-title">
-              <p className="meta-line">{[ep.showTitle && ep.showId !== "single" ? (hasShow ? <button key="s" className="show-link" title={t("查看这档节目的全部单集")} onClick={() => go({ kind: "show", id: ep.showId })}>{showDisplay}</button> : <span key="s">{showDisplay}</span>) : null, date(ep.published), duration(ep.duration)].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
-              <h1>{titleZh ?? ep.title}</h1>
-              {titleZh && titleZh !== ep.title && <p className="orig-line clamp1">{ep.title}</p>}
+          <TopBar />
+          <section className="ep-left" ref={leftRef}>
+            <div className="ep-title-block">
+              <div className="ep-title">
+                <p className="meta-line">
+                  {[
+                    ep.showTitle && ep.showId !== "single" ? (
+                      hasShow ? (
+                        <button
+                          key="s"
+                          className="show-link"
+                          title={t("查看这档节目的全部单集")}
+                          onClick={() => go({ kind: "show", id: ep.showId })}
+                        >
+                          {showDisplay}
+                        </button>
+                      ) : (
+                        <span key="s">{showDisplay}</span>
+                      )
+                    ) : null,
+                    date(ep.published),
+                    duration(ep.duration),
+                  ]
+                    .filter(Boolean)
+                    .map((x, i) => (
+                      <span key={i}>
+                        {i > 0 && " · "}
+                        {x}
+                      </span>
+                    ))}
+                </p>
+                <h1>{titleZh ?? ep.title}</h1>
+                {titleZh && titleZh !== ep.title && <p className="orig-line clamp1">{ep.title}</p>}
+              </div>
+              {!panelOpen && (
+                <button className="round-btn" title={t("显示字幕栏（⌘\\）")} onClick={() => put({ panelOpen: true })}>
+                  <PanelRightOpen size={15} />
+                </button>
+              )}
+              <button
+                className={`round-btn watch-btn ${watched ? "on" : ""}`}
+                aria-pressed={watched}
+                title={watched ? t("标为未看") : t("标为已看")}
+                onClick={() => void markWatched(ep, !watched)}
+              >
+                <Check size={15} strokeWidth={watched ? 2.6 : 2} />
+              </button>
+              <button
+                className={`round-btn fav-btn ${fav ? "on" : ""}`}
+                aria-pressed={fav}
+                title={fav ? t("取消收藏") : t("收藏这一集")}
+                onClick={() => toggleFavorite(ep)}
+              >
+                <Bookmark size={15} fill={fav ? "currentColor" : "none"} />
+              </button>
+              <DownloadButton ep={ep} />
+              {(ep.showId !== "single" || ep.videoId) && <SubscribeShowButton key={ep.id} ep={ep} />}
+              {ep.videoId ? (
+                <button
+                  className="round-btn yt-open"
+                  title={t("在 YouTube 打开（从当前位置继续）")}
+                  onClick={() => {
+                    const s = Math.floor(isCurrent ? useStore.getState().time : (ep.progress ?? 0));
+                    void openUrl(`https://www.youtube.com/watch?v=${ep.videoId}${s > 5 ? `&t=${s}s` : ""}`);
+                  }}
+                >
+                  <Youtube size={16} />
+                </button>
+              ) : (
+                ep.link && (
+                  <button className="round-btn" title={t("节目网页")} onClick={() => openUrl(ep.link!)}>
+                    <ExternalLink size={15} />
+                  </button>
+                )
+              )}
             </div>
-            {!panelOpen && <button className="round-btn" title={t("显示字幕栏（⌘\\）")} onClick={() => put({ panelOpen: true })}><PanelRightOpen size={15} /></button>}
-            <button className={`round-btn watch-btn ${watched ? "on" : ""}`} aria-pressed={watched} title={watched ? t("标为未看") : t("标为已看")} onClick={() => void markWatched(ep, !watched)}><Check size={15} strokeWidth={watched ? 2.6 : 2} /></button>
-            <button className={`round-btn fav-btn ${fav ? "on" : ""}`} aria-pressed={fav} title={fav ? t("取消收藏") : t("收藏这一集")} onClick={() => toggleFavorite(ep)}><Bookmark size={15} fill={fav ? "currentColor" : "none"} /></button>
-            <DownloadButton ep={ep} />
-            {(ep.showId !== "single" || ep.videoId) && <SubscribeShowButton key={ep.id} ep={ep} />}
-            {ep.videoId
-              ? <button className="round-btn yt-open" title={t("在 YouTube 打开（从当前位置继续）")} onClick={() => { const s = Math.floor(isCurrent ? useStore.getState().time : ep.progress ?? 0); void openUrl(`https://www.youtube.com/watch?v=${ep.videoId}${s > 5 ? `&t=${s}s` : ""}`); }}><Youtube size={16} /></button>
-              : ep.link && <button className="round-btn" title={t("节目网页")} onClick={() => openUrl(ep.link!)}><ExternalLink size={15} /></button>}
-          </div>
-          {both && (
-            <div className="media-switch seg-control" role="radiogroup" aria-label={t("播放方式")}>
-              <button role="radio" aria-checked={!audioMode} className={!audioMode ? "on" : ""} onClick={() => audioMode && switchTo(false)}>{t("视频")}</button>
-              <button role="radio" aria-checked={audioMode} className={audioMode ? "on" : ""} onClick={() => !audioMode && switchTo(true)}>{t("仅音频")}</button>
-            </div>
-          )}
-          {showVideo ? (
-            <VideoSlot ep={ep} overlay={videoOverlay} onUnplayable={ep.audioUrl || saved ? onUnplayable : undefined} />
-          ) : (
-            <div className="audio-stage">
-              <CoverPlay ep={ep} isCurrent={isCurrent} onToggle={coverToggle} />
-              <div className="audio-sub"><AudioSubtitles ep={ep} /></div>
-            </div>
-          )}
-          {isCurrent ? <div className="controls-slot" ref={controlsRef}><Controls video={showVideo} /></div> : (
-            <button className="btn primary" onClick={() => { load(ep); playSoon(ep.id); }}><Play size={14} /> {t("播放这一集")}</button>
-          )}
-          {ytPromo && ytChannel && <YtVideoStrip channel={ytChannel} name={showName(epShow?.title ?? "")} cover={epShow?.cover} />}
-          {notes && <Notes ep={ep} text={notes} defaultOpen />}
-          {isCurrent && docked && <div className="controls-dock"><Controls video={showVideo} /></div>}
-        </section>
+            {both && (
+              <div className="media-switch seg-control" role="radiogroup" aria-label={t("播放方式")}>
+                <button
+                  role="radio"
+                  aria-checked={!audioMode}
+                  className={!audioMode ? "on" : ""}
+                  onClick={() => audioMode && switchTo(false)}
+                >
+                  {t("视频")}
+                </button>
+                <button
+                  role="radio"
+                  aria-checked={audioMode}
+                  className={audioMode ? "on" : ""}
+                  onClick={() => !audioMode && switchTo(true)}
+                >
+                  {t("仅音频")}
+                </button>
+              </div>
+            )}
+            {showVideo ? (
+              <VideoSlot ep={ep} overlay={videoOverlay} onUnplayable={ep.audioUrl || saved ? onUnplayable : undefined} />
+            ) : (
+              <div className="audio-stage">
+                <CoverPlay ep={ep} isCurrent={isCurrent} onToggle={coverToggle} />
+                <div className="audio-sub">
+                  <AudioSubtitles ep={ep} />
+                </div>
+              </div>
+            )}
+            {isCurrent ? (
+              <div className="controls-slot" ref={controlsRef}>
+                <Controls video={showVideo} />
+              </div>
+            ) : (
+              <button
+                className="btn primary"
+                onClick={() => {
+                  load(ep);
+                  playSoon(ep.id);
+                }}
+              >
+                <Play size={14} /> {t("播放这一集")}
+              </button>
+            )}
+            {ytPromo && ytChannel && <YtVideoStrip channel={ytChannel} name={showName(epShow?.title ?? "")} cover={epShow?.cover} />}
+            {notes && <Notes ep={ep} text={notes} defaultOpen />}
+            {isCurrent && docked && (
+              <div className="controls-dock">
+                <Controls video={showVideo} />
+              </div>
+            )}
+          </section>
         </div>
-        {panelOpen && <Splitter value={panel} min={PANEL.min} max={PANEL.max} def={PANEL.def} snap={PANEL.snap} edge="left" label={t("字幕栏宽度")} onChange={(w) => put({ panel: w })} onCollapse={() => put({ panelOpen: false })} />}
-        {panelOpen && <section className="ep-right">
-          <div className="tabs" role="tablist" data-tauri-drag-region>
-            <button role="tab" title={t(TAB_NAMES.transcript)} aria-label={t(TAB_NAMES.transcript)} aria-selected={tab === "transcript"} className={tab === "transcript" ? "on" : ""} onClick={() => setTab("transcript")}><Captions size={15} /><span className="tab-label">{t("字幕")}</span></button>
-            {ep.deep && noDeep !== ep.id && <button role="tab" title={t(TAB_NAMES.deep)} aria-label={t(TAB_NAMES.deep)} aria-selected={tab === "deep"} className={tab === "deep" ? "on" : ""} onClick={() => setTab("deep")}><BookOpen size={15} /><span className="tab-label">{t("精读")}</span></button>}
-            <button role="tab" title={t(TAB_NAMES.summary)} aria-label={t(TAB_NAMES.summary)} aria-selected={tab === "summary"} className={tab === "summary" ? "on" : ""} onClick={() => setTab("summary")}><ScrollText size={15} /><span className="tab-label">{t("导读")}</span></button>
-            <button role="tab" title={t(TAB_NAMES.chat)} aria-label={t(TAB_NAMES.chat)} aria-selected={tab === "chat"} className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}><MessageCircle size={15} /><span className="tab-label">{t("问答")}</span></button>
-            <span className="spacer" data-tauri-drag-region />
-            <button className="icon-btn tabs-close" title={t("收起字幕栏（⌘\\）")} onClick={() => put({ panelOpen: false })}><PanelRightClose size={16} /></button>
-          </div>
-          <div className="tab-body">
-            <PanelBoundary key={tab}>
-              {tab === "transcript" && <TranscriptPanel ep={ep} />}
-              {tab === "chat" && <ChatPanel ep={ep} />}
-              {tab === "summary" && <SummaryPanel ep={ep} />}
-              {tab === "deep" && <DeepRead ep={ep} onMissing={() => { setNoDeep(ep.id); setTab("transcript"); }}><EmptyState art={<BookArt />} title={t("这一集还没有精读")} note={t("这期没有精读长文，字幕和 AI 导读依然可以帮你")} /></DeepRead>}
-
-            </PanelBoundary>
-          </div>
-        </section>}
+        {panelOpen && (
+          <Splitter
+            value={panel}
+            min={PANEL.min}
+            max={PANEL.max}
+            def={PANEL.def}
+            snap={PANEL.snap}
+            edge="left"
+            label={t("字幕栏宽度")}
+            onChange={(w) => put({ panel: w })}
+            onCollapse={() => put({ panelOpen: false })}
+          />
+        )}
+        {panelOpen && (
+          <section className="ep-right">
+            <div className="tabs" role="tablist" data-tauri-drag-region>
+              <button
+                role="tab"
+                title={t(TAB_NAMES.transcript)}
+                aria-label={t(TAB_NAMES.transcript)}
+                aria-selected={tab === "transcript"}
+                className={tab === "transcript" ? "on" : ""}
+                onClick={() => setTab("transcript")}
+              >
+                <Captions size={15} />
+                <span className="tab-label">{t("字幕")}</span>
+              </button>
+              {ep.deep && noDeep !== ep.id && (
+                <button
+                  role="tab"
+                  title={t(TAB_NAMES.deep)}
+                  aria-label={t(TAB_NAMES.deep)}
+                  aria-selected={tab === "deep"}
+                  className={tab === "deep" ? "on" : ""}
+                  onClick={() => setTab("deep")}
+                >
+                  <BookOpen size={15} />
+                  <span className="tab-label">{t("精读")}</span>
+                </button>
+              )}
+              <button
+                role="tab"
+                title={t(TAB_NAMES.summary)}
+                aria-label={t(TAB_NAMES.summary)}
+                aria-selected={tab === "summary"}
+                className={tab === "summary" ? "on" : ""}
+                onClick={() => setTab("summary")}
+              >
+                <ScrollText size={15} />
+                <span className="tab-label">{t("导读")}</span>
+              </button>
+              <button
+                role="tab"
+                title={t(TAB_NAMES.chat)}
+                aria-label={t(TAB_NAMES.chat)}
+                aria-selected={tab === "chat"}
+                className={tab === "chat" ? "on" : ""}
+                onClick={() => setTab("chat")}
+              >
+                <MessageCircle size={15} />
+                <span className="tab-label">{t("问答")}</span>
+              </button>
+              <span className="spacer" data-tauri-drag-region />
+              <button className="icon-btn tabs-close" title={t("收起字幕栏（⌘\\）")} onClick={() => put({ panelOpen: false })}>
+                <PanelRightClose size={16} />
+              </button>
+            </div>
+            <div className="tab-body">
+              <PanelBoundary key={tab}>
+                {tab === "transcript" && <TranscriptPanel ep={ep} />}
+                {tab === "chat" && <ChatPanel ep={ep} />}
+                {tab === "summary" && <SummaryPanel ep={ep} />}
+                {tab === "deep" && (
+                  <DeepRead
+                    ep={ep}
+                    onMissing={() => {
+                      setNoDeep(ep.id);
+                      setTab("transcript");
+                    }}
+                  >
+                    <EmptyState art={<BookArt />} title={t("这一集还没有精读")} note={t("这期没有精读长文，字幕和 AI 导读依然可以帮你")} />
+                  </DeepRead>
+                )}
+              </PanelBoundary>
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

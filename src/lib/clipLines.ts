@@ -20,7 +20,10 @@ export function shortLines(text: string, max: number): string[] {
   const limit = cjk ? max : Math.round(max * 2.3);
   const out: string[] = [];
   for (const p of pieces(clean, cjk)) {
-    if (p.length <= limit) { out.push(p); continue; }
+    if (p.length <= limit) {
+      out.push(p);
+      continue;
+    }
     out.push(...(cjk ? splitCjk(p, limit) : splitWords(p, limit)));
   }
   return out.map((l) => l.replace(TRAILING, "").trim()).filter(Boolean);
@@ -36,8 +39,14 @@ function splitCjk(text: string, limit: number): string[] {
   for (let k = 1; k < parts; k++) {
     let cut = Math.round(size * k);
     for (let d = 0; d <= 3; d++) {
-      if (cut - d > from && BREAK_AFTER.test(chars[cut - d - 1])) { cut -= d; break; }
-      if (cut + d < chars.length && cut + d - from <= limit && BREAK_AFTER.test(chars[cut + d - 1])) { cut += d; break; }
+      if (cut - d > from && BREAK_AFTER.test(chars[cut - d - 1])) {
+        cut -= d;
+        break;
+      }
+      if (cut + d < chars.length && cut + d - from <= limit && BREAK_AFTER.test(chars[cut + d - 1])) {
+        cut += d;
+        break;
+      }
     }
     cut = Math.min(Math.max(cut, from + 1), from + limit);
     out.push(chars.slice(from, cut).join(""));
@@ -54,8 +63,10 @@ function splitWords(text: string, limit: number): string[] {
   const out: string[] = [];
   let line = "";
   for (const w of words) {
-    if (line && (line.length + 1 + w.length > limit || (line.length >= target && out.length < parts - 1))) { out.push(line); line = w; }
-    else line = line ? `${line} ${w}` : w;
+    if (line && (line.length + 1 + w.length > limit || (line.length >= target && out.length < parts - 1))) {
+      out.push(line);
+      line = w;
+    } else line = line ? `${line} ${w}` : w;
   }
   if (line) out.push(line);
   return out;
@@ -73,7 +84,10 @@ export function splitInto(text: string, n: number): string[] {
   for (let k = 1; k < n; k++) {
     let cut = Math.round((units.length / n) * k);
     for (let d = 0; d <= 2 && cjk; d++) {
-      if (cut - d > from && BREAK_AFTER.test(units[cut - d - 1])) { cut -= d; break; }
+      if (cut - d > from && BREAK_AFTER.test(units[cut - d - 1])) {
+        cut -= d;
+        break;
+      }
     }
     cut = Math.max(cut, from + 1);
     out.push(units.slice(from, cut).join(cjk ? "" : " "));
@@ -88,7 +102,11 @@ const bare = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, "");
 export const sameChars = (lines: string[], text: string) => bare(lines.join("")) === bare(text);
 
 /** Model-made line breaks per segment index, kept only where the lines hold exactly the original characters. */
-export async function aiLineBreaks(texts: { i: number; text: string }[], max: number, signal?: AbortSignal): Promise<Record<number, string[]>> {
+export async function aiLineBreaks(
+  texts: { i: number; text: string }[],
+  max: number,
+  signal?: AbortSignal,
+): Promise<Record<number, string[]>> {
   const items = texts.filter((x) => isCjk(x.text) && x.text.trim());
   if (!items.length) return {};
   if (!(await llmReady("chat"))) return {};
@@ -111,10 +129,15 @@ export async function aiLineBreaks(texts: { i: number; text: string }[], max: nu
     signal,
   });
   const clean = raw.replace(/^```(?:json)?\s*|\s*```$/gm, "").trim();
-  const a = clean.indexOf("{"), b = clean.lastIndexOf("}");
+  const a = clean.indexOf("{"),
+    b = clean.lastIndexOf("}");
   if (a < 0 || b < a) return {};
   let parsed: { lines?: { i?: unknown; parts?: unknown }[] };
-  try { parsed = JSON.parse(clean.slice(a, b + 1)); } catch { return {}; }
+  try {
+    parsed = JSON.parse(clean.slice(a, b + 1));
+  } catch {
+    return {};
+  }
   const byIdx = new Map(items.map((x) => [x.i, x.text]));
   const out: Record<number, string[]> = {};
   for (const l of parsed.lines ?? []) {
@@ -130,7 +153,13 @@ export async function aiLineBreaks(texts: { i: number; text: string }[], max: nu
 }
 
 /** The texts (by segment index) whose lines the model should break: the CJK text that drives each cue. */
-export function textsToBreak(segments: Segment[], zh: (string | null | undefined)[], startIdx: number, endIdx: number, content: "bilingual" | "original" | "translation"): { i: number; text: string }[] {
+export function textsToBreak(
+  segments: Segment[],
+  zh: (string | null | undefined)[],
+  startIdx: number,
+  endIdx: number,
+  content: "bilingual" | "original" | "translation",
+): { i: number; text: string }[] {
   const out: { i: number; text: string }[] = [];
   for (let i = startIdx; i <= endIdx; i++) {
     const orig = segments[i]?.text ?? "";

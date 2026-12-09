@@ -31,7 +31,8 @@ export interface PlayerHandle {
   episodeId?: string;
 }
 
-export type SettingsSection = "subtitles" | "ai" | "general" | "learn" | "about" | "model" | "asr" | "reading" | "tts" | "shortcuts" | "storage";
+export type SettingsSection =
+  "subtitles" | "ai" | "general" | "learn" | "about" | "model" | "asr" | "reading" | "tts" | "shortcuts" | "storage";
 
 interface State {
   speaking: boolean;
@@ -137,7 +138,9 @@ export const useStore = create<State>((set, get) => ({
     void get().checkUpdates();
     // Periodically, and when the window comes back after a while (the app may sit in the background for hours).
     window.setInterval(() => void get().checkUpdates(), CHECK_EVERY);
-    window.addEventListener("focus", () => { if (Date.now() - get().lastChecked > 10 * 60_000) void get().checkUpdates(); });
+    window.addEventListener("focus", () => {
+      if (Date.now() - get().lastChecked > 10 * 60_000) void get().checkUpdates();
+    });
   },
   lastChecked: 0,
   async checkUpdates() {
@@ -148,7 +151,9 @@ export const useStore = create<State>((set, get) => ({
       if (r.skipped) return;
       await get().reloadShows();
       if (r.newEpisodes > 0) get().notify(t("订阅有 {n} 期新节目", { n: r.newEpisodes }));
-    } catch { /* offline: try again next time */ }
+    } catch {
+      /* offline: try again next time */
+    }
   },
   go(view) {
     const cur = get().view;
@@ -179,12 +184,21 @@ export const useStore = create<State>((set, get) => ({
   },
   async saveSettings(patch, lazy) {
     const settings = { ...get().settings, ...patch };
-    if (patch.uiLang) { setLang(patch.uiLang); void api.setMenuLabels([t("设置…")]).catch(() => {}); }
+    if (patch.uiLang) {
+      setLang(patch.uiLang);
+      void api.setMenuLabels([t("设置…")]).catch(() => {});
+    }
     if (patch.translateShowNames !== undefined) setTranslateNames(patch.translateShowNames);
     set({ settings });
     window.clearTimeout(settingsTimer);
     settingsTimer = 0;
-    if (lazy) { settingsTimer = window.setTimeout(() => { settingsTimer = 0; void api.setSettings(get().settings); }, 400); return; }
+    if (lazy) {
+      settingsTimer = window.setTimeout(() => {
+        settingsTimer = 0;
+        void api.setSettings(get().settings);
+      }, 400);
+      return;
+    }
     await api.setSettings(settings);
   },
   openEpisode(ep) {
@@ -193,7 +207,19 @@ export const useStore = create<State>((set, get) => ({
   },
   load(ep) {
     // Keep a player that already belongs to this episode (a video ready before "play" was pressed).
-    if (get().current?.id !== ep.id) { const p = get().player; set({ current: ep, time: ep.progress || 0, rawTime: undefined, align: null, gapEnd: null, length: ep.duration || 0, playing: false, player: p?.episodeId === ep.id ? p : standby.get(ep.id) ?? null }); }
+    if (get().current?.id !== ep.id) {
+      const p = get().player;
+      set({
+        current: ep,
+        time: ep.progress || 0,
+        rawTime: undefined,
+        align: null,
+        gapEnd: null,
+        length: ep.duration || 0,
+        playing: false,
+        player: p?.episodeId === ep.id ? p : (standby.get(ep.id) ?? null),
+      });
+    }
   },
   notify(text, action) {
     set({ toast: text, toastAction: action ?? null });
@@ -228,14 +254,23 @@ export function withdrawPlayer(h: PlayerHandle & { episodeId: string }) {
 /** Seeks once the current episode's player exists (a video's player takes a moment to appear). */
 export function seekSoon(seconds: number) {
   const s = useStore.getState();
-  if (s.player) { s.player.seek(seconds); return; }
+  if (s.player) {
+    s.player.seek(seconds);
+    return;
+  }
   if (s.current) s.set({ time: seconds, seekWhenReady: { id: s.current.id, at: seconds } });
 }
 
 let settingsTimer = 0;
 // A typed setting still waiting is written as soon as the window loses focus or hides (⌘Q may not give
 // the page a chance to unload).
-const flushSettings = () => { if (settingsTimer) { window.clearTimeout(settingsTimer); settingsTimer = 0; void api.setSettings(useStore.getState().settings); } };
+const flushSettings = () => {
+  if (settingsTimer) {
+    window.clearTimeout(settingsTimer);
+    settingsTimer = 0;
+    void api.setSettings(useStore.getState().settings);
+  }
+};
 window.addEventListener("blur", flushSettings);
 document.addEventListener("visibilitychange", flushSettings);
 window.addEventListener("beforeunload", flushSettings);

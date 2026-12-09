@@ -16,7 +16,12 @@ async function playMap(ep: Episode): Promise<TimeMap | null> {
   let m: TimeMap | null = null;
   if (a?.id === ep.id) m = a.map;
   else {
-    try { const raw = await api.getBlob(ep.id, "tmap"); m = raw ? JSON.parse(raw) : null; } catch { m = null; }
+    try {
+      const raw = await api.getBlob(ep.id, "tmap");
+      m = raw ? JSON.parse(raw) : null;
+    } catch {
+      m = null;
+    }
   }
   const shifts = !!m && (m.pieces.length > 1 || m.pieces.some((p) => Math.abs(p.playStart - p.refStart) > 0.05));
   return shifts ? m : null;
@@ -24,11 +29,26 @@ async function playMap(ep: Episode): Promise<TimeMap | null> {
 
 const LAST = "subcast.export";
 function remembered(): { format: SubFormat; content?: SubContent } {
-  try { const v = JSON.parse(localStorage.getItem(LAST) ?? "null"); if (v && FORMATS.some((f) => f.id === v.format)) return v; } catch { /* private window, or never saved */ }
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST) ?? "null");
+    if (v && FORMATS.some((f) => f.id === v.format)) return v;
+  } catch {
+    /* private window, or never saved */
+  }
   return { format: "srt" };
 }
 
-export function SubtitleExport({ ep, segments, zh, onClose }: { ep: Episode; segments: Segment[]; zh: (string | null | undefined)[] | undefined; onClose: () => void }) {
+export function SubtitleExport({
+  ep,
+  segments,
+  zh,
+  onClose,
+}: {
+  ep: Episode;
+  segments: Segment[];
+  zh: (string | null | undefined)[] | undefined;
+  onClose: () => void;
+}) {
   useLang((s) => s.lang);
   const mode = useStore((s) => subtitleModeFor(s.settings, ep));
   const defaultContent: SubContent = mode === "off" ? (zh?.some((x) => !!x?.trim()) ? "bilingual" : "original") : mode;
@@ -40,7 +60,9 @@ export function SubtitleExport({ ep, segments, zh, onClose }: { ep: Episode; seg
   const [map, setMap] = useState<TimeMap | null>(null);
   const [onPlay, setOnPlay] = useState(true);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void playMap(ep).then(setMap); }, [ep.id]);
+  useEffect(() => {
+    void playMap(ep).then(setMap);
+  }, [ep.id]);
 
   const clock = map && onPlay ? map : null;
   const text = (limit?: number) => {
@@ -64,35 +86,75 @@ export function SubtitleExport({ ep, segments, zh, onClose }: { ep: Episode; seg
     setBusy(true);
     try {
       await api.saveText(path, text());
-      try { localStorage.setItem(LAST, JSON.stringify({ format, content })); } catch { /* not remembered, that's all */ }
+      try {
+        localStorage.setItem(LAST, JSON.stringify({ format, content }));
+      } catch {
+        /* not remembered, that's all */
+      }
       notify(t("字幕已导出"));
       onClose();
     } catch (e) {
       notify(t("导出失败：{error}", { error: errorText(e) }));
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Modal title={t("导出字幕")} onClose={onClose}>
       <div className="sub-export">
-        <div className="reading-row"><span>{t("格式")}</span>
+        <div className="reading-row">
+          <span>{t("格式")}</span>
           <Seg value={format} options={FORMATS.map((f) => [f.id, f.name])} onChange={setFormat} />
         </div>
-        <div className="reading-row"><span>{t("内容")}</span>
-          <Seg value={content} options={translated ? [["bilingual", t("双语")], ["translation", t("中文")], ["original", t("原文")]] : [["original", t("原文")]]} onChange={setContent} />
+        <div className="reading-row">
+          <span>{t("内容")}</span>
+          <Seg
+            value={content}
+            options={
+              translated
+                ? [
+                    ["bilingual", t("双语")],
+                    ["translation", t("中文")],
+                    ["original", t("原文")],
+                  ]
+                : [["original", t("原文")]]
+            }
+            onChange={setContent}
+          />
         </div>
         {map && (
-          <div className="reading-row"><span>{t("时间")}</span>
-            <Seg value={onPlay ? "play" : "ref"} options={[["play", t("按你播放的音频")], ["ref", t("按字幕原本的时间")]]} onChange={(v) => setOnPlay(v === "play")} />
+          <div className="reading-row">
+            <span>{t("时间")}</span>
+            <Seg
+              value={onPlay ? "play" : "ref"}
+              options={[
+                ["play", t("按你播放的音频")],
+                ["ref", t("按字幕原本的时间")],
+              ]}
+              onChange={(v) => setOnPlay(v === "play")}
+            />
           </div>
         )}
-        {map && <p className="muted small">{onPlay ? t("这一集的音频重新剪辑过，导出的时间对准你在 SubCast 里播放的这个版本，广告处没有字幕。") : t("时间对准当初转写用的那个音频版本。")}</p>}
+        {map && (
+          <p className="muted small">
+            {onPlay
+              ? t("这一集的音频重新剪辑过，导出的时间对准你在 SubCast 里播放的这个版本，广告处没有字幕。")
+              : t("时间对准当初转写用的那个音频版本。")}
+          </p>
+        )}
         {missing > 0 && <p className="muted small">{t("还有 {n} 句没有翻译，这些句子只导出原文。", { n: missing })}</p>}
         {format === "txt" || format === "md" ? <p className="muted small">{t("文字稿按段落导出，每段带开始时间。")}</p> : null}
-        <pre className="sub-export-preview" aria-label={t("预览")}>{preview}</pre>
+        <pre className="sub-export-preview" aria-label={t("预览")}>
+          {preview}
+        </pre>
         <div className="row-actions end">
-          <button className="btn ghost sm" onClick={onClose}>{t("取消")}</button>
-          <button className="btn primary sm" disabled={busy || !segments.length} onClick={() => void save()}>{t("导出…")}</button>
+          <button className="btn ghost sm" onClick={onClose}>
+            {t("取消")}
+          </button>
+          <button className="btn primary sm" disabled={busy || !segments.length} onClick={() => void save()}>
+            {t("导出…")}
+          </button>
         </div>
       </div>
     </Modal>

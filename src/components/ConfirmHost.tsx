@@ -9,7 +9,12 @@ export function ConfirmHost() {
   useEffect(() => {
     if (!req) return;
     ok.current?.focus();
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); answer(false); } };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        answer(false);
+      }
+    };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [req]);
@@ -17,11 +22,17 @@ export function ConfirmHost() {
   return (
     <div className="modal-back confirm-back" onMouseDown={(e) => e.target === e.currentTarget && answer(false)}>
       <div className="modal confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
-        <p id="confirm-title" className="confirm-title">{req.title}</p>
+        <p id="confirm-title" className="confirm-title">
+          {req.title}
+        </p>
         {req.message && <p className="muted confirm-msg">{req.message}</p>}
         <div className="modal-foot">
-          <button className="btn ghost" onClick={() => answer(false)}>{t("取消")}</button>
-          <button ref={ok} className={`btn ${req.danger ? "danger-btn" : "primary"}`} onClick={() => answer(true)}>{req.ok}</button>
+          <button className="btn ghost" onClick={() => answer(false)}>
+            {t("取消")}
+          </button>
+          <button ref={ok} className={`btn ${req.danger ? "danger-btn" : "primary"}`} onClick={() => answer(true)}>
+            {req.ok}
+          </button>
         </div>
       </div>
     </div>

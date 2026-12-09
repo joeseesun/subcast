@@ -5,10 +5,23 @@ import { api, errorText } from "./api";
 import { t } from "./i18n";
 import { useStore } from "../store";
 
-export interface Piece { refStart: number; refEnd: number; playStart: number }
-export interface TimeMap { playBytes: number; method: "same" | "fingerprint" | "probe" | "manual"; pieces: Piece[] }
+export interface Piece {
+  refStart: number;
+  refEnd: number;
+  playStart: number;
+}
+export interface TimeMap {
+  playBytes: number;
+  method: "same" | "fingerprint" | "probe" | "manual";
+  pieces: Piece[];
+}
 export type AlignStatus = "same" | "aligned" | "unknown" | "failed";
-export interface Aligned { status: AlignStatus; map: TimeMap | null; path: string | null; localBytes: number }
+export interface Aligned {
+  status: AlignStatus;
+  map: TimeMap | null;
+  path: string | null;
+  localBytes: number;
+}
 
 /** Shortest stretch only the playing file has that counts as an ad break (shorter ones are matching slack). */
 const MIN_GAP = 3;
@@ -44,7 +57,8 @@ export function toContent(m: TimeMap | null | undefined, at: number): { at: numb
     const p = ps[i];
     if (at < playEnd(p)) return { at: p.refStart + (at - p.playStart) };
     const next = ps[i + 1];
-    if (next && at < next.playStart) return next.playStart - playEnd(p) >= MIN_GAP ? { at: p.refEnd, gapEnd: next.playStart } : { at: p.refEnd };
+    if (next && at < next.playStart)
+      return next.playStart - playEnd(p) >= MIN_GAP ? { at: p.refEnd, gapEnd: next.playStart } : { at: p.refEnd };
   }
   const last = ps[ps.length - 1];
   return { at: at - (last.playStart - last.refStart) };
@@ -69,7 +83,10 @@ export function anchorAt(m: TimeMap | null | undefined, ref: number, play: numbe
   const delta = play - toPlay({ playBytes, method: "manual", pieces: ps }, ref);
   const out: Piece[] = [];
   for (const p of ps) {
-    if (p.refEnd <= ref) { out.push(p); continue; }
+    if (p.refEnd <= ref) {
+      out.push(p);
+      continue;
+    }
     if (p.refStart < ref) {
       out.push({ ...p, refEnd: ref });
       out.push({ refStart: ref, refEnd: p.refEnd, playStart: p.playStart + (ref - p.refStart) + delta });
@@ -103,7 +120,10 @@ export async function alignCurrent(force = false) {
     else if (force && r.status === "same") useStore.getState().notify(t("字幕和你听到的音频是同一个版本，不用对齐"));
     else if (force && r.status !== "aligned") useStore.getState().notify(t("没能自动对齐，可以手动点一下正在听到的那句"));
   } catch (e) {
-    if (useStore.getState().current?.id === ep.id) useStore.getState().set({ align: { id: ep.id, status: "failed", map: was?.map ?? null, path: was?.path ?? null, localBytes: was?.localBytes ?? 0 } });
+    if (useStore.getState().current?.id === ep.id)
+      useStore
+        .getState()
+        .set({ align: { id: ep.id, status: "failed", map: was?.map ?? null, path: was?.path ?? null, localBytes: was?.localBytes ?? 0 } });
     if (force) useStore.getState().notify(t("没能自动对齐：{error}", { error: errorText(e) }));
   }
 }

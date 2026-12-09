@@ -7,7 +7,9 @@ const app = createApp(config);
 app.server.listen(config.port, config.host, () => {
   const { address, port } = app.server.address();
   const host = address.includes(':') ? `[${address}]` : address;
-  process.stdout.write(`subcast-api ${VERSION} listening on http://${host}:${port} data=${config.dataDir} admin=${config.adminToken ? 'on' : 'off'}\n`);
+  process.stdout.write(
+    `subcast-api ${VERSION} listening on http://${host}:${port} data=${config.dataDir} admin=${config.adminToken ? 'on' : 'off'}\n`,
+  );
 });
 
 app.server.on('error', (err) => {

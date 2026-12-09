@@ -12,7 +12,13 @@ export const usePromo = () => useStore((s) => s.settings.youtubePromo);
 /** The red YouTube subscribe button. YouTube's own red so it reads as YouTube at a glance. */
 export function YtButton({ channel, label, small }: { channel: string; label?: string; small?: boolean }) {
   return (
-    <button className={`btn yt-btn ${small ? "sm" : ""}`} onClick={(e) => { e.stopPropagation(); void openUrl(subscribeUrl(channel)); }}>
+    <button
+      className={`btn yt-btn ${small ? "sm" : ""}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        void openUrl(subscribeUrl(channel));
+      }}
+    >
       <Youtube size={small ? 14 : 16} /> {label ?? t("订阅 YouTube 频道")}
     </button>
   );
@@ -22,17 +28,50 @@ export function YtButton({ channel, label, small }: { channel: string; label?: s
 export function AlsoOn({ feedUrl }: { feedUrl?: string }) {
   const l = showLinks(feedUrl);
   if (!l.bilibili) return null;
-  return <button className="link-btn also-on" onClick={() => void openUrl(l.bilibili!)}>{t("也在 B 站")}</button>;
+  return (
+    <button className="link-btn also-on" onClick={() => void openUrl(l.bilibili!)}>
+      {t("也在 B 站")}
+    </button>
+  );
 }
 
 /** Discover's top banner: our own show, with subscribing in the app and on YouTube side by side. */
-export function HomeShowBanner({ subscribed, busy, onSubscribe, onOpen, onHide }: { subscribed: boolean; busy: boolean; onSubscribe: () => void; onOpen: () => void; onHide: () => void }) {
+export function HomeShowBanner({
+  subscribed,
+  busy,
+  onSubscribe,
+  onOpen,
+  onHide,
+}: {
+  subscribed: boolean;
+  busy: boolean;
+  onSubscribe: () => void;
+  onOpen: () => void;
+  onHide: () => void;
+}) {
   const p = homeShow();
   const yt = showLinks(p?.input).youtube;
   if (!p || !yt) return null;
   return (
-    <div className="home-show" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}>
-      <button type="button" className="icon-btn sm home-show-close" title={t("不再显示")} aria-label={t("不再显示")} onClick={(e) => { e.stopPropagation(); onHide(); }}><X size={15} /></button>
+    <div
+      className="home-show"
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
+    >
+      <button
+        type="button"
+        className="icon-btn sm home-show-close"
+        title={t("不再显示")}
+        aria-label={t("不再显示")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onHide();
+        }}
+      >
+        <X size={15} />
+      </button>
       <img src={p.cover} alt="" />
       <div className="home-show-body">
         <p className="home-show-kicker">{t("主创的播客")}</p>
@@ -40,9 +79,22 @@ export function HomeShowBanner({ subscribed, busy, onSubscribe, onOpen, onHide }
         <p className="home-show-desc">{t("SubCast 作者乔木和朋友们的 AI 播客，和一线从业者长聊。每期都有视频版，在 YouTube 首发。")}</p>
         <div className="row-actions">
           <YtButton channel={yt} />
-          {subscribed
-            ? <span className="muted small home-show-done"><Check size={13} /> {t("已在 App 里订阅")}</span>
-            : <button className="btn" onClick={(e) => { e.stopPropagation(); onSubscribe(); }} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <Plus size={15} />} {t("在 App 里订阅")}</button>}
+          {subscribed ? (
+            <span className="muted small home-show-done">
+              <Check size={13} /> {t("已在 App 里订阅")}
+            </span>
+          ) : (
+            <button
+              className="btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSubscribe();
+              }}
+              disabled={busy}
+            >
+              {busy ? <Loader2 size={14} className="spin" /> : <Plus size={15} />} {t("在 App 里订阅")}
+            </button>
+          )}
           <AlsoOn feedUrl={p.input} />
         </div>
       </div>
@@ -54,7 +106,13 @@ export function HomeShowBanner({ subscribed, busy, onSubscribe, onOpen, onHide }
 export function YtVideoStrip({ channel, name, cover }: { channel: string; name: string; cover?: string }) {
   return (
     <div className="yt-strip">
-      {cover ? <img src={cover} alt="" /> : <span className="yt-strip-icon"><Youtube size={16} /></span>}
+      {cover ? (
+        <img src={cover} alt="" />
+      ) : (
+        <span className="yt-strip-icon">
+          <Youtube size={16} />
+        </span>
+      )}
       <div className="yt-strip-text">
         <p className="yt-strip-name clamp1">{name}</p>
         <p className="muted small clamp1">{t("视频版在 YouTube 首发，订阅后新一期第一时间看到")}</p>

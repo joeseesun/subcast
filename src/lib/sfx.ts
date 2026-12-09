@@ -10,7 +10,9 @@ function audio(): AudioContext | null {
     ctx ??= new AudioContext();
     if (ctx.state === "suspended") void ctx.resume();
     return ctx;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 function tone(a: AudioContext, freq: number, at: number, len: number, gain: number, type: OscillatorType = "sine", to?: number) {

@@ -16,7 +16,12 @@ export const FORMATS: { id: SubFormat; name: string; ext: string }[] = [
   { id: "md", name: "Markdown", ext: "md" },
 ];
 
-export interface Cue { start: number; end: number; orig: string; zh?: string }
+export interface Cue {
+  start: number;
+  end: number;
+  orig: string;
+  zh?: string;
+}
 
 const hasCjk = (s: string) => /[一-鿿]/.test(s);
 
@@ -33,7 +38,10 @@ export function buildCues(segments: Segment[], zh: (string | null | undefined)[]
     const os = spread(seg.text, hasCjk(seg.text), seg.start, seg.end);
     const zs = content === "bilingual" && tr ? spread(tr, true, seg.start, seg.end) : [];
     for (const o of os) {
-      const inside = zs.filter((z) => { const m = (z.start + z.end) / 2; return m >= o.start && m < o.end; });
+      const inside = zs.filter((z) => {
+        const m = (z.start + z.end) / 2;
+        return m >= o.start && m < o.end;
+      });
       const mid = (o.start + o.end) / 2;
       const shown = inside.length ? inside : zs.filter((z) => z.start <= mid && mid < z.end).slice(0, 1);
       out.push({ start: o.start, end: o.end, orig: o.text, zh: shown.length ? shown.map((z) => z.text).join("") : undefined });
@@ -45,7 +53,8 @@ export function buildCues(segments: Segment[], zh: (string | null | undefined)[]
 /** Moves cues onto the playing file's clock (ads in it become gaps), keeping them in order and apart. */
 export function onClock(cues: Cue[], map: TimeMap | null | undefined): Cue[] {
   const out = cues.map((c) => {
-    const start = toPlay(map, c.start), end = toPlay(map, c.end);
+    const start = toPlay(map, c.start),
+      end = toPlay(map, c.end);
     // A line an ad break cuts through stays up for its own length, not through the ad.
     return { ...c, start, end: Math.max(start + 0.2, end - start > c.end - c.start + 1 ? start + (c.end - c.start) : end) };
   });
@@ -55,14 +64,19 @@ export function onClock(cues: Cue[], map: TimeMap | null | undefined): Cue[] {
 
 function stamp(t: number, sep: "," | ".", hours = true): string {
   const ms = Math.max(0, Math.round(t * 1000));
-  const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, f = ms % 1000;
+  const h = Math.floor(ms / 3600000),
+    m = Math.floor(ms / 60000) % 60,
+    s = Math.floor(ms / 1000) % 60,
+    f = ms % 1000;
   const p = (n: number, w = 2) => String(n).padStart(w, "0");
   return `${hours ? `${p(h)}:` : ""}${p(m)}:${p(s)}${sep}${p(f, 3)}`;
 }
 /** 1:02:03 or 02:03, for reading. */
 function clockOf(t: number): string {
   const s = Math.max(0, Math.floor(t));
-  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  const h = Math.floor(s / 3600),
+    m = Math.floor(s / 60) % 60,
+    x = s % 60;
   const p = (n: number) => String(n).padStart(2, "0");
   return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
 }
@@ -70,15 +84,24 @@ function clockOf(t: number): string {
 /** The lines of a cue, translation first (as on screen). */
 const linesOf = (c: Cue) => [c.zh, c.orig].filter((x): x is string => !!x);
 
-function assText(s: string) { return s.replace(/[{}]/g, "").replace(/\r?\n/g, "\\N"); }
+function assText(s: string) {
+  return s.replace(/[{}]/g, "").replace(/\r?\n/g, "\\N");
+}
 
 function assTime(t: number) {
   const cs = Math.max(0, Math.round(t * 100));
-  const h = Math.floor(cs / 360000), m = Math.floor(cs / 6000) % 60, s = Math.floor(cs / 100) % 60, f = cs % 100;
+  const h = Math.floor(cs / 360000),
+    m = Math.floor(cs / 6000) % 60,
+    s = Math.floor(cs / 100) % 60,
+    f = cs % 100;
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(f).padStart(2, "0")}`;
 }
 
-export interface ExportMeta { title: string; show?: string; url?: string }
+export interface ExportMeta {
+  title: string;
+  show?: string;
+  url?: string;
+}
 
 /** Sentence cues as subtitle files; TXT and Markdown keep whole blocks (paragraphs read better than fragments). */
 export function render(format: SubFormat, cues: Cue[], blocks: Cue[], meta: ExportMeta): string {
@@ -86,15 +109,31 @@ export function render(format: SubFormat, cues: Cue[], blocks: Cue[], meta: Expo
     case "srt":
       return cues.map((c, i) => `${i + 1}\n${stamp(c.start, ",")} --> ${stamp(c.end, ",")}\n${linesOf(c).join("\n")}\n`).join("\n");
     case "vtt":
-      return `WEBVTT\n\n${cues.map((c) => `${stamp(c.start, ".")} --> ${stamp(c.end, ".")}\n${linesOf(c).map((l) => l.replace(/-->/g, "→")).join("\n")}\n`).join("\n")}`;
+      return `WEBVTT\n\n${cues
+        .map(
+          (c) =>
+            `${stamp(c.start, ".")} --> ${stamp(c.end, ".")}\n${linesOf(c)
+              .map((l) => l.replace(/-->/g, "→"))
+              .join("\n")}\n`,
+        )
+        .join("\n")}`;
     case "ass": {
       const head = [
-        "[Script Info]", `Title: ${assText(meta.title)}`, "ScriptType: v4.00+", "PlayResX: 1920", "PlayResY: 1080", "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
+        "[Script Info]",
+        `Title: ${assText(meta.title)}`,
+        "ScriptType: v4.00+",
+        "PlayResX: 1920",
+        "PlayResY: 1080",
+        "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
+        "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         "Style: Default,PingFang SC,60,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,2,80,80,60,1",
         "Style: Original,Arial,42,&H00E6E6E6,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,1,2,80,80,60,1",
-        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
       ];
       const ev = cues.map((c) => {
         const text = c.zh && c.orig ? `${assText(c.zh)}\\N{\\rOriginal}${assText(c.orig)}` : assText(c.zh ?? c.orig);
@@ -104,7 +143,10 @@ export function render(format: SubFormat, cues: Cue[], blocks: Cue[], meta: Expo
     }
     case "lrc": {
       const head = [`[ti:${meta.title}]`, ...(meta.show ? [`[ar:${meta.show}]`] : []), "[by:SubCast]"];
-      const t = (x: number) => { const cs = Math.max(0, Math.round(x * 100)); return `[${String(Math.floor(cs / 6000)).padStart(2, "0")}:${String(Math.floor(cs / 100) % 60).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}]`; };
+      const t = (x: number) => {
+        const cs = Math.max(0, Math.round(x * 100));
+        return `[${String(Math.floor(cs / 6000)).padStart(2, "0")}:${String(Math.floor(cs / 100) % 60).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}]`;
+      };
       // Players that know bilingual LRC show lines sharing a time stamp together.
       return `${[...head, ...cues.flatMap((c) => linesOf(c).map((l) => `${t(c.start)}${l}`))].join("\n")}\n`;
     }
@@ -130,6 +172,11 @@ export function buildBlocks(segments: Segment[], zh: (string | null | undefined)
 
 /** A file name from the episode title, safe on every system. */
 export function fileName(ep: Pick<Episode, "title">, ext: string): string {
-  const base = ep.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "subtitles";
+  const base =
+    ep.title
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 100) || "subtitles";
   return `${base}.${ext}`;
 }

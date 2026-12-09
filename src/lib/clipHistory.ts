@@ -18,10 +18,19 @@ const KEY = "subcast-clip-history";
 const MAX = 60;
 
 function load(): ExportedClip[] {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 }
 function persist(list: ExportedClip[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage unavailable: the list just won't survive a restart */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list));
+  } catch {
+    /* storage unavailable: the list just won't survive a restart */
+  }
 }
 
 export const useClipHistory = create<{ items: ExportedClip[] }>(() => ({ items: load() }));

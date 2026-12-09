@@ -5,7 +5,16 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 
-const NAMES: Record<string, string> = { chrome: "Chrome", safari: "Safari", edge: "Edge", firefox: "Firefox", brave: "Brave", chromium: "Chromium", opera: "Opera", vivaldi: "Vivaldi" };
+const NAMES: Record<string, string> = {
+  chrome: "Chrome",
+  safari: "Safari",
+  edge: "Edge",
+  firefox: "Firefox",
+  brave: "Brave",
+  chromium: "Chromium",
+  opera: "Opera",
+  vivaldi: "Vivaldi",
+};
 export const browserName = (b: string) => NAMES[b] ?? b;
 
 /** The explanation with a button to the right Settings page; `onRetry` runs again when the listener comes back. */
@@ -16,9 +25,14 @@ export function BrowserAccess({ browser, onRetry }: { browser: string; onRetry: 
     let armed = false;
     const off = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (!focused) armed = true;
-      else if (armed) { armed = false; onRetry(); }
+      else if (armed) {
+        armed = false;
+        onRetry();
+      }
     });
-    return () => { void off.then((f) => f()); };
+    return () => {
+      void off.then((f) => f());
+    };
   }, [browser]);
   return (
     <div className="browser-access">
@@ -29,8 +43,12 @@ export function BrowserAccess({ browser, onRetry }: { browser: string; onRetry: 
         <li>{t("回到 SubCast，会自动重试")}</li>
       </ol>
       <div className="row-actions">
-        <button className="btn primary sm" onClick={() => void api.openPrivacySettings()}>{t("打开系统设置")}</button>
-        <button className="btn ghost sm" onClick={onRetry}>{t("重试")}</button>
+        <button className="btn primary sm" onClick={() => void api.openPrivacySettings()}>
+          {t("打开系统设置")}
+        </button>
+        <button className="btn ghost sm" onClick={onRetry}>
+          {t("重试")}
+        </button>
       </div>
     </div>
   );

@@ -18,21 +18,32 @@ export function ReadAloud({ text, title }: { text: () => string; title?: string 
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const h = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const h = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener("pointerdown", h);
     return () => document.removeEventListener("pointerdown", h);
   }, [open]);
-  const read = () => void speak(text(), (m) => {
-    useStore.getState().notify(tr(m));
-    if (isKeyError(m)) setOpen(true);
-  });
+  const read = () =>
+    void speak(text(), (m) => {
+      useStore.getState().notify(tr(m));
+      if (isKeyError(m)) setOpen(true);
+    });
   return (
     <div className="read-aloud" ref={box}>
-      {speaking
-        ? <button className="btn sm" onClick={stopSpeaking}><Square size={11} /> {t("停止朗读")}</button>
-        : <button className="btn sm" title={title ?? t("朗读")} onClick={read}><Volume2 size={13} /> {t("朗读")}</button>}
+      {speaking ? (
+        <button className="btn sm" onClick={stopSpeaking}>
+          <Square size={11} /> {t("停止朗读")}
+        </button>
+      ) : (
+        <button className="btn sm" title={title ?? t("朗读")} onClick={read}>
+          <Volume2 size={13} /> {t("朗读")}
+        </button>
+      )}
       <RatePicker />
-      <button className="icon-btn sm" aria-label={t("朗读设置")} title={t("朗读设置")} aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={13} /></button>
+      <button className="icon-btn sm" aria-label={t("朗读设置")} title={t("朗读设置")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronDown size={13} />
+      </button>
       {open && <ReadAloudSettings onClose={() => setOpen(false)} />}
     </div>
   );
@@ -46,7 +57,9 @@ export function ReadAloudSettings({ onClose }: { onClose?: () => void }) {
   const [custom, setCustom] = useState(false);
   const sysVoices = useSystemVoices(svc.id === "system");
   const localStatus = useLocalTts((s) => s.status);
-  useEffect(() => { void refreshLocalTts(); }, []);
+  useEffect(() => {
+    void refreshLocalTts();
+  }, []);
 
   useEffect(() => {
     setCustom(svc.group === "cloud" && svc.voices.length > 0 && !svc.voices.some((v) => v.id === svc.voice));
@@ -77,7 +90,10 @@ export function ReadAloudSettings({ onClose }: { onClose?: () => void }) {
         <p className="setup-title">{t("朗读引擎")}</p>
         <button
           className="link-btn small"
-          onClick={() => { onClose?.(); openSettings("tts"); }}
+          onClick={() => {
+            onClose?.();
+            openSettings("tts");
+          }}
         >
           <Settings size={11} /> {t("更多引擎")}
         </button>
@@ -118,11 +134,19 @@ export function ReadAloudSettings({ onClose }: { onClose?: () => void }) {
                   className={`chip sm ${svc.id === "local" && settings.ttsServices.local.model === m ? "on" : ""}`}
                   title={ready ? undefined : t("首次使用需要下载")}
                   onClick={() => {
-                    if (!ready) { onClose?.(); openSettings("tts"); return; }
-                    void saveSettings({ ttsEngine: "local", ttsServices: { ...settings.ttsServices, local: { ...settings.ttsServices.local, model: m } } });
+                    if (!ready) {
+                      onClose?.();
+                      openSettings("tts");
+                      return;
+                    }
+                    void saveSettings({
+                      ttsEngine: "local",
+                      ttsServices: { ...settings.ttsServices, local: { ...settings.ttsServices.local, model: m } },
+                    });
                   }}
                 >
-                  {m === "melo" ? "Melo" : "Kokoro"}{ready ? "" : " ↓"}
+                  {m === "melo" ? "Melo" : "Kokoro"}
+                  {ready ? "" : " ↓"}
                 </button>
               );
             })}
@@ -176,7 +200,11 @@ export function ReadAloudSettings({ onClose }: { onClose?: () => void }) {
       {svc.needsKey && (
         <>
           <p className="setup-title">{t("{name} Key", { name: t(svc.name) })}</p>
-          <KeyField account={`tts.${svc.id}`} shared={SHARED_KEY[svc.id]} placeholder={svc.sharedKeyHint ? t(svc.sharedKeyHint) : undefined} />
+          <KeyField
+            account={`tts.${svc.id}`}
+            shared={SHARED_KEY[svc.id]}
+            placeholder={svc.sharedKeyHint ? t(svc.sharedKeyHint) : undefined}
+          />
           <div className="row-actions">
             {svc.keyUrl && (
               <button className="link-btn small" onClick={() => openUrl(svc.keyUrl!)}>
@@ -218,9 +246,7 @@ export function ReadAloudSettings({ onClose }: { onClose?: () => void }) {
       <RateControl />
 
       <p className="muted small">
-        {isLocalEngine(svc.id)
-          ? t("完全在本机离线合成，文字不会离开你的电脑。")
-          : t("朗读时文字会发送到 {name}。", { name: t(svc.name) })}
+        {isLocalEngine(svc.id) ? t("完全在本机离线合成，文字不会离开你的电脑。") : t("朗读时文字会发送到 {name}。", { name: t(svc.name) })}
       </p>
     </div>
   );

@@ -33,7 +33,9 @@ for (const cacheSize of ['64', '0']) {
     const body = makeUpload({ keys, duration: 10800, translation: 'llm' });
     const [upMs, up] = await timed(() => request(server.port, 'POST', '/api/v1/transcripts', { json: body, gzipBody: true }));
     if (up.status !== 200) throw new Error(`upload failed: ${up.status} ${up.text}`);
-    console.log(`upload ${body.segments.length} segments (${(JSON.stringify(body).length / 1024).toFixed(0)} KiB JSON, gzip): ${upMs.toFixed(1)} ms`);
+    console.log(
+      `upload ${body.segments.length} segments (${(JSON.stringify(body).length / 1024).toFixed(0)} KiB JSON, gzip): ${upMs.toFixed(1)} ms`,
+    );
 
     if (cacheSize !== '0') {
       const times = [];

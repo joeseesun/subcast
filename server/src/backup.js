@@ -21,6 +21,8 @@ db.close();
 writeFileSync(`${tmp}.gz`, gzipSync(readFileSync(tmp)));
 unlinkSync(tmp);
 
-const files = readdirSync(backupDir).filter((f) => f.endsWith('.db.gz')).sort();
+const files = readdirSync(backupDir)
+  .filter((f) => f.endsWith('.db.gz'))
+  .sort();
 while (files.length > KEEP) unlinkSync(join(backupDir, files.shift()));
 process.stdout.write(`backup written: ${tmp}.gz (${files.length} kept)\n`);

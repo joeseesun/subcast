@@ -2,7 +2,13 @@
 // returns false), so every "are you sure?" goes through this instead.
 import { create } from "zustand";
 
-export interface ConfirmRequest { title: string; message?: string; ok: string; danger?: boolean; resolve: (yes: boolean) => void }
+export interface ConfirmRequest {
+  title: string;
+  message?: string;
+  ok: string;
+  danger?: boolean;
+  resolve: (yes: boolean) => void;
+}
 export const useConfirm = create<{ req: ConfirmRequest | null }>(() => ({ req: null }));
 
 export function ask(o: { title: string; message?: string; ok: string; danger?: boolean }): Promise<boolean> {
