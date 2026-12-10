@@ -68,6 +68,8 @@ export interface Episode {
   duration?: number;
   audioUrl?: string;
   videoId?: string;
+  /** Original YouTube video ID kept while playing its temporary audio-only stream (for silent expiry renewal). */
+  sourceVideoId?: string;
   link?: string;
   cover?: string;
   notes?: string;
@@ -286,7 +288,7 @@ export const api = {
   /** Loopback HTTP address for a cached video: WKWebView plays it with sound, unlike asset://. */
   localMediaUrl: (path: string) => invoke<string>("local_media_url", { path }),
   /** Audio-only loopback address for a YouTube video with no podcast audio. */
-  youtubeAudioStream: (videoId: string) => invoke<string>("youtube_audio_stream", { videoId }),
+  youtubeAudioStream: (videoId: string, fresh = false) => invoke<string>("youtube_audio_stream", { videoId, fresh }),
   /** Shares YouTube captions an LLM polished (source "polished"); "" when sharing is off. */
   sharePolished: (episodeId: string, model: string) => invoke<string>("share_polished", { episodeId, model }),
   /** The whole audio cache, or one episode's cached audio. */

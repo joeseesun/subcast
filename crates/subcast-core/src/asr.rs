@@ -1023,11 +1023,33 @@ pub async fn youtube_stream_url(ytdlp: &Path, video_id: &str, hls: bool, fresh: 
     // An address is reused until 20 minutes before YouTube's own expiry (about 6 hours), across restarts.
     let key = format!("{video_id}|{hls}");
     if !fresh { if let Some(url) = streams::get(&key) { return Ok(url); } }
-    let (hls_url, mp4_url) = with_bot_fallback(|extra| async move { stream_once(ytdlp, video_id, hls, &extra).await }).await?;
-    if let Some(ref u) = hls_url { streams::put(&format!("{video_id}|true"), u); }
-    if let Some(ref u) = mp4_url { streams::put(&format!("{video_id}|false"), u); }
-    if hls { hls_url.or(mp4_url) } else { mp4_url }
-        .ok_or_else(|| anyhow!("这个视频没有可直接播放的格式"))
+    let resolved = with_bot_fallback(|extra| async move { stream_once(ytdlp, video_id, &extra).await }).await?;
+    if let Some(ref u) = resolved.hls { streams::put(&format!("{video_id}|true"), u); }
+    if let Some(ref u) = resolved.mp4 { streams::put(&format!("{video_id}|false"), u); }
+    if let Some(ref u) = resolved.audio { streams::put(&format!("{video_id}|audio"), u); }
+    let picked = if hls { resolved.hls.or(resolved.mp4) } else { resolved.mp4 };
+    picked.ok_or_else(|| anyhow!("这个视频没有可直接播放的格式"))
+}
+
+/// An audio-only m4a (AAC) URL from yt-dlp, preferring original-language audio over AI dubs and falling back
+/// to progressive MP4 if no playable m4a is present.
+pub async fn youtube_audio_url(ytdlp: &Path, video_id: &str, fresh: bool) -> Result<String> {
+    let key = format!("{video_id}|audio");
+    if !fresh { if let Some(url) = streams::get(&key) { return Ok(url); } }
+    let resolved = with_bot_fallback(|extra| async move { stream_once(ytdlp, video_id, &extra).await }).await?;
+    if let Some(ref u) = resolved.hls { streams::put(&format!("{video_id}|true"), u); }
+    if let Some(ref u) = resolved.mp4 { streams::put(&format!("{video_id}|false"), u); }
+    let chosen = match (resolved.audio, resolved.mp4) {
+        (Some(a), Some(m)) => {
+            if crate::youtube::audio_url_playable(&a, &[]).await { Some(a) } else { Some(m) }
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(m)) => Some(m),
+        (None, None) => None,
+    }
+    .ok_or_else(|| anyhow!("这个视频没有可直接播放的格式"))?;
+    streams::put(&key, &chosen);
+    Ok(chosen)
 }
 
 /// Each video's length (seconds) as yt-dlp last reported it, for episodes whose feed gave none.
@@ -1128,7 +1150,30 @@ fn pick_streams(formats: &[serde_json::Value]) -> (Option<String>, Option<String
     (hls, mp4)
 }
 
-async fn stream_once(ytdlp: &Path, video_id: &str, hls: bool, extra: &[String]) -> Result<(Option<String>, Option<String>)> {
+struct ResolvedStreams {
+    hls: Option<String>,
+    mp4: Option<String>,
+    audio: Option<String>,
+}
+
+fn pick_audio_stream(formats: &[serde_json::Value]) -> Option<String> {
+    formats
+        .iter()
+        .filter(|f| {
+            f["vcodec"].as_str() == Some("none")
+                && f["acodec"].as_str().is_some_and(|a| a != "none" && (a.starts_with("mp4a") || f["ext"].as_str() == Some("m4a")))
+                && f["protocol"].as_str() == Some("https")
+                && f["url"].as_str().is_some_and(|u| u.starts_with("https://"))
+        })
+        .max_by_key(|f| {
+            let non_drc = !f["format_id"].as_str().is_some_and(|id| id.ends_with("-drc"));
+            let abr = (f["abr"].as_f64().unwrap_or(0.0) * 10.0) as i64;
+            (audio_rank(f), abr, non_drc)
+        })
+        .and_then(|f| f["url"].as_str().map(str::to_string))
+}
+
+async fn stream_once(ytdlp: &Path, video_id: &str, extra: &[String]) -> Result<ResolvedStreams> {
     warm_ytdlp(ytdlp).await;
     let mut cmd = ytdlp_command(ytdlp);
     cmd.args(["-j", "--no-playlist", "--no-warnings"]).args(extra);
@@ -1139,12 +1184,12 @@ async fn stream_once(ytdlp: &Path, video_id: &str, hls: bool, extra: &[String]) 
     })?;
     if let Some(d) = info["duration"].as_f64().filter(|d| *d > 0.0) { DURATIONS.lock().insert(video_id.to_string(), d); }
     let formats = info["formats"].as_array().cloned().unwrap_or_default();
-    let (hls_url, mp4_url) = pick_streams(&formats);
-    let wanted = if hls { hls_url.as_ref().or(mp4_url.as_ref()) } else { mp4_url.as_ref() };
-    if wanted.is_none() {
+    let (hls, mp4) = pick_streams(&formats);
+    let audio = pick_audio_stream(&formats);
+    if hls.is_none() && mp4.is_none() && audio.is_none() {
         return Err(anyhow!("这个视频没有可直接播放的格式"));
     }
-    Ok((hls_url, mp4_url))
+    Ok(ResolvedStreams { hls, mp4, audio })
 }
 
 fn collect_ytdlp_tracks(obj: Option<&serde_json::Map<String, serde_json::Value>>, auto: bool, out: &mut Vec<crate::youtube::Track>) {
@@ -2327,6 +2372,18 @@ mod ytdlp_version_tests {
         let (hls2, mp42) = super::pick_streams(&mp4_only);
         assert!(hls2.is_none());
         assert_eq!(mp42.as_deref(), Some("https://rr1.googlevideo.com/only.mp4"));
+    }
+
+    #[test]
+    fn picks_original_m4a_audio_over_dub_drc_and_webm() {
+        let formats = vec![
+            serde_json::json!({"format_id": "251", "protocol": "https", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 160.0, "format_note": "English original", "url": "https://rr1.googlevideo.com/251.webm"}),
+            serde_json::json!({"format_id": "139", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "abr": 48.8, "format_note": "English original", "url": "https://rr1.googlevideo.com/139.m4a"}),
+            serde_json::json!({"format_id": "140-drc", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "format_note": "English original, DRC", "url": "https://rr1.googlevideo.com/140-drc.m4a"}),
+            serde_json::json!({"format_id": "140", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "format_note": "English original", "url": "https://rr1.googlevideo.com/140.m4a"}),
+            serde_json::json!({"format_id": "140-dub", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 192.0, "format_note": "Spanish dubbed", "url": "https://rr1.googlevideo.com/140-dub.m4a"}),
+        ];
+        assert_eq!(super::pick_audio_stream(&formats).as_deref(), Some("https://rr1.googlevideo.com/140.m4a"));
     }
 
     #[test]
