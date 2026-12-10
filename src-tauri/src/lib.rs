@@ -845,9 +845,9 @@ async fn share_polished(state: State<'_, AppState>, episode_id: String, model: S
 
 /// An audio-only loopback address for a YouTube video (see ops::youtube_audio_stream).
 #[tauri::command]
-async fn youtube_audio_stream(state: State<'_, AppState>, video_id: String) -> Res<String> {
+async fn youtube_audio_stream(state: State<'_, AppState>, video_id: String, fresh: Option<bool>) -> Res<String> {
     guard::guarded(async move {
-        ops::youtube_audio_stream(&state.ctx, &video_id).await.map_err(e)
+        ops::youtube_audio_stream(&state.ctx, &video_id, fresh.unwrap_or(false)).await.map_err(e)
     }).await
 }
 

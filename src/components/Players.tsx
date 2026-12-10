@@ -408,7 +408,7 @@ export function AudioEngine() {
   // Auto fallback through loopback proxy if direct audio load stalls > 20s.
   useEffect(() => {
     const el = ref.current;
-    if (!audio || !src || !el || !audio.audioUrl || src !== audio.audioUrl || tries.current.routed) return;
+    if (!audio || !src || !el || !audio.audioUrl || src !== audio.audioUrl || isLoopbackOrLocal(src) || tries.current.routed) return;
     const timer = window.setTimeout(() => {
       if (el.readyState === 0 && !el.paused && useStore.getState().current?.id === audio.id && !tries.current.routed) {
         tries.current.routed = true;
@@ -634,7 +634,7 @@ export function AudioEngine() {
       onWaiting={() => { if (handleRef.current && useStore.getState().player === handleRef.current) waiting(true); }}
       onPlaying={() => {
         if (!handleRef.current || useStore.getState().player !== handleRef.current) return;
-        waiting(false); stallAttempts.current = 0; plog.sound("audio", audio.id);
+        waiting(false); stallAttempts.current = 0; tries.current.renewed = false; plog.sound("audio", audio.id);
       }}
       onPause={(e) => {
         if (!handleRef.current || useStore.getState().player !== handleRef.current) return;
@@ -661,8 +661,9 @@ export function AudioEngine() {
         const st = useStore.getState();
         /** Carries on from where it was, playing again if it was. */
         const again = (next?: string) => {
-          carry.current = st.current?.id === audio.id ? st.time : audio.progress;
-          resume.current = st.playing;
+          const cur = useStore.getState();
+          carry.current = cur.current?.id === audio.id ? cur.time : audio.progress;
+          resume.current = cur.playing || !!cur.loadingSince;
           if (next === src) el.load(); else setSrc(next);
         };
         console.warn("SubCast audio failed", el.error?.code, el.error?.message, src);
@@ -683,7 +684,7 @@ export function AudioEngine() {
           return;
         }
         // The web view can't load it (a proxy the host refuses, plain http, odd answers): SubCast fetches it.
-        if (!tries.current.routed) {
+        if (!tries.current.routed && !isLoopbackOrLocal(remote)) {
           tries.current.routed = true;
           api.audioStream(remote).then(
             (via) => { if (useStore.getState().current?.id === audio.id) again(via); },
@@ -701,8 +702,23 @@ export function AudioEngine() {
           plog.fail("audio", audio.id, `error ${el.error?.code ?? "?"}`);
           useStore.getState().notify(t("音频加载失败：{why}。可以在 设置 › 高级功能 › 网络诊断 检查网络或代理", { why: mediaProblem(el.error?.code) }));
         };
-        // Signed audio addresses expire (a paused episode resumed the next day answers 403/410): fetch the feed
-        // again once, and carry on from the same place if it gives the episode a new address.
+        // Signed audio addresses expire (a paused episode resumed the next day answers 403/410): renew once and
+        // carry on from the same place. YouTube audio-only streams re-resolve via youtubeAudioStream(fresh=true);
+        // podcast episodes refresh their feed.
+        if (!tries.current.renewed && audio.sourceVideoId) {
+          tries.current.renewed = true;
+          plog.step("audio", audio.id, "renew");
+          if (st.playing || !!st.loadingSince) waiting(true);
+          void api.youtubeAudioStream(audio.sourceVideoId, true).then((freshUrl) => {
+            const now = useStore.getState();
+            if (now.current?.id !== audio.id) return;
+            if (!freshUrl || freshUrl === remote) { giveUp(); return; }
+            tries.current = { id: audio.id, retried: true, routed: false, renewed: true };
+            now.set({ current: { ...now.current, audioUrl: freshUrl } });
+            again(freshUrl);
+          }, giveUp);
+          return;
+        }
         if (!tries.current.renewed && audio.showId && audio.showId !== "single") {
           tries.current.renewed = true;
           plog.step("audio", audio.id, "renew");

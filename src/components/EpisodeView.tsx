@@ -41,7 +41,7 @@ import { exportEpisodePdf } from "../lib/exportPdf";
 import { addNote, useNotes } from "../lib/notes";
 import { useQuotes } from "../lib/quotes";
 import { episodePlatformLinks } from "../lib/sourceLinks";
-import { Controls, playSoon } from "./Players";
+import { Controls, playSoon, waiting } from "./Players";
 import { ClipTimelineDrawer } from "./ClipTimelineDrawer";
 import { VideoSlot } from "./VideoDock";
 import { bytes, cancelDownload, downloadEpisode, isSaved, removeDownload, useOffline } from "../lib/offline";
@@ -941,14 +941,37 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
   const showAlias = useStore((s) => (ep.showId && ep.showId !== "single" ? s.settings.showAliases?.[ep.showId]?.trim() : undefined));
   const showDisplay = showAlias || (ep.showTitle ? showName(ep.showTitle) : "");
   const ytChannel = showLinks(epShow?.feedUrl).youtube;
+  const [switchingAudio, setSwitchingAudio] = useState(false);
+  const switchSeq = useRef(0);
+  useEffect(() => () => { switchSeq.current += 1; }, [ep.id]);
   const switchTo = async (audio: boolean, why?: string) => {
+    const seq = ++switchSeq.current;
     const s0 = useStore.getState();
+    // Cancelling an in-flight switch to audio while still in video mode: leave the video player alone.
+    if (!audio && !audioMode) {
+      setSwitchingAudio(false);
+      if (s0.current?.id === ep.id && !s0.playing) waiting(false);
+      return;
+    }
     const wanted = s0.current?.id === ep.id && (s0.playing || !!s0.loadingSince || s0.playWhenReady === ep.id);
     // No podcast audio and no saved copy: YouTube's own audio stream, fetched now (it expires, so not stored).
     let audioUrl = ep.audioUrl;
     if (audio && !audioUrl && !saved && ep.videoId) {
+      setSwitchingAudio(true);
+      if (wanted) waiting(true);
       try { audioUrl = await api.youtubeAudioStream(ep.videoId); }
-      catch (e) { s0.notify(t("没能取到这个视频的音频：{why}", { why: errorText(e) })); return; }
+      catch (e) {
+        if (switchSeq.current === seq) {
+          if (wanted) waiting(false);
+          s0.notify(t("没能取到这个视频的音频：{why}", { why: errorText(e) }));
+        }
+        return;
+      } finally {
+        if (switchSeq.current === seq) setSwitchingAudio(false);
+      }
+      if (switchSeq.current !== seq) return;
+    } else {
+      setSwitchingAudio(false);
     }
     const s = useStore.getState();
     const at = s.current?.id === ep.id ? s.time : ep.progress;
@@ -956,7 +979,17 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
     // Another episode is playing (this page was only opened): switch this page, leave the player alone.
     if (s.current?.id !== ep.id) return;
     // The time map belongs to the file that played (the podcast audio or the video): the other one gets its own.
-    s.set({ current: audio ? { ...ep, videoId: undefined, audioUrl, progress: at } : { ...ep, progress: at }, time: at, player: null, playing: false, loadingSince: null, align: null });
+    const sourceVideoId = audio && !ep.audioUrl && !saved && ep.videoId ? ep.videoId : undefined;
+    s.set({
+      current: audio
+        ? { ...ep, videoId: undefined, sourceVideoId, audioUrl, progress: at }
+        : { ...ep, sourceVideoId: undefined, progress: at },
+      time: at,
+      player: null,
+      playing: false,
+      loadingSince: null,
+      align: null,
+    });
     // Keep playing if it was playing or starting up.
     if (wanted) playSoon(ep.id);
     if (why) s.notify(why);
@@ -1057,8 +1090,11 @@ function EpisodeBody({ ep, tab, setTab, startAudio }: { ep: Episode; tab: Tab; s
               </div>
               {both && (
                 <div className="media-switch seg-control" role="radiogroup" aria-label={t("播放方式")}>
-                  <button role="radio" aria-checked={!audioMode} className={!audioMode ? "on" : ""} onClick={() => audioMode && void switchTo(false)}>{t("视频")}</button>
-                  <button role="radio" aria-checked={audioMode} className={audioMode ? "on" : ""} onClick={() => !audioMode && void switchTo(true)}>{t("仅音频")}</button>
+                  <button role="radio" aria-checked={!audioMode} className={!audioMode ? "on" : ""} onClick={() => (audioMode || switchingAudio) && void switchTo(false)}>{t("视频")}</button>
+                  <button role="radio" aria-checked={audioMode} aria-busy={switchingAudio} disabled={switchingAudio} className={audioMode ? "on" : ""} onClick={() => !audioMode && !switchingAudio && void switchTo(true)}>
+                    {switchingAudio && <Loader2 size={12} className="spin" />}
+                    {t("仅音频")}
+                  </button>
                 </div>
               )}
             </div>

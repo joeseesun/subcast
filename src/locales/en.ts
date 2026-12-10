@@ -2987,6 +2987,8 @@ const dict: Record<string, string> = {
   "新增实验功能：AI 中文配音（火山方舟 Seed-Audio 1.5），在「关于」页连点应用图标 5 次可开启体验，支持整集耗时与花费预估、贴合原句时长及失败重试": "Experimental AI Chinese Dubbing (Volcano Ark Seed-Audio 1.5): click the app icon 5 times on the About page to enable, with episode cost/duration estimates, original-length matching, and failed-line retry",
   "字幕播放升级为词级时间推进与长中文均衡折行，并发云转写遇空洞时给出清晰提示并支持清理旧翻译记忆": "Word-level subtitle progression and balanced line breaks for long Chinese captions, clear gap notices during parallel cloud transcription, and translation memory cleanup",
   "清理复制菜单样式并将剪辑历史迁移至统一 Popover，修复本地开发构建误装旧产物的问题": "Polished copy menu styling, moved Clip History to the unified Popover, and fixed local builds occasionally installing stale artifacts",
+  "修复部分 YouTube 视频切到「仅音频」时因 403 限流报错无法播放的问题，自动校验直链并回退原声 m4a，同时避免对本机回环地址二次代理": "Fixed YouTube Audio-only playback failing with 403 on PO-token-gated videos by probing direct streams before use, falling back to original-language m4a, and avoiding double-proxying loopback URLs",
+  "YouTube「仅音频」支持切换加载反馈与竞态取消，暂停超 6 小时导致签名过期时自动静默续签并从原进度续播": "Added loading feedback and cancellation when switching YouTube to Audio-only, plus automatic silent stream renewal when a signed audio URL expires after a long pause",
 };
 
 export default dict;

@@ -999,6 +999,7 @@ body.resizing iframe, body.resizing video { pointer-events: none; }
 @media (max-width: 900px) { .mf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .mf-cell.hot:not(.on) { color: #fff; }
 .media-switch { flex: none; margin-left: auto; }
+.media-switch button { display: inline-flex; align-items: center; gap: 4px; }
 /* One thumbnail shape for every row (16:9), so titles line up; square podcast art sits framed inside. */
 .ep-thumb, .ep-thumb.wide { width: 112px; height: 63px; border-radius: 10px; overflow: hidden; background: var(--soft); }
 .ep-thumb .thumb-img { position: relative; width: 100%; height: 100%; object-fit: cover; }

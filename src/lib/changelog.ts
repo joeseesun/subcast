@@ -15,6 +15,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.3.26",
+    date: "2026-12-10",
+    items: [
+      { kind: "fix", text: tk("修复部分 YouTube 视频切到「仅音频」时因 403 限流报错无法播放的问题，自动校验直链并回退原声 m4a，同时避免对本机回环地址二次代理") },
+      { kind: "improve", text: tk("YouTube「仅音频」支持切换加载反馈与竞态取消，暂停超 6 小时导致签名过期时自动静默续签并从原进度续播") },
+    ],
+  },
+  {
     version: "0.3.25",
     date: "2026-12-08",
     items: [

@@ -1296,17 +1296,37 @@ pub async fn youtube_stream(
 }
 
 /// An audio-only address for a YouTube video, for listening without the picture (a video that won't play here,
-/// screen off, >2× speed) when the episode has no podcast audio. InnerTube's original-language m4a first
-/// (~0.5 s, a fraction of the video's bandwidth); else yt-dlp's progressive MP4, whose sound plays the same in
-/// an <audio>. Both go through the loopback proxy: googlevideo sends no CORS header, wants the client's
-/// User-Agent, and the web view may not have SubCast's proxy.
-pub async fn youtube_audio_stream(ctx: &CoreCtx, video_id: &str) -> Result<String> {
+/// screen off, >2× speed) when the episode has no podcast audio. Reuses a cached yt-dlp audio URL first, then
+/// tries InnerTube's original-language m4a (~0.5 s, verified against YouTube's PO-token 403 wall), and falls
+/// back to yt-dlp's m4a (or progressive MP4). Both go through the loopback proxy: googlevideo sends no CORS
+/// header, wants the client's User-Agent, and the web view may not have SubCast's proxy.
+pub async fn youtube_audio_stream(ctx: &CoreCtx, video_id: &str, fresh: bool) -> Result<String> {
+    asr::streams::init(&ctx.data);
+    let cache_key = format!("{video_id}|audio");
+    if fresh {
+        asr::streams::forget(&cache_key);
+    } else if let Some(cached) = asr::streams::get(&cache_key) {
+        if youtube::audio_url_playable(&cached, &[]).await {
+            return hlsproxy::proxied(&cached).await;
+        }
+        asr::streams::forget(&cache_key);
+    }
     if let Some((url, headers)) = youtube::adaptive_audio(video_id).await {
         return hlsproxy::proxied_with_headers(&url, &headers).await;
     }
+    let lock = stream_lock(video_id);
+    let _one = lock.lock().await;
+    if !fresh {
+        if let Some(cached) = asr::streams::get(&cache_key) {
+            if youtube::audio_url_playable(&cached, &[]).await {
+                return hlsproxy::proxied(&cached).await;
+            }
+            asr::streams::forget(&cache_key);
+        }
+    }
     let url = asr::with_ytdlp(&ctx.data, |bin| {
         let v = video_id.to_string();
-        async move { asr::youtube_stream_url(&bin, &v, false, false).await }
+        async move { asr::youtube_audio_url(&bin, &v, fresh).await }
     })
     .await?;
     hlsproxy::proxied(&url).await
@@ -3757,5 +3777,27 @@ mod library_search_tests {
         assert!(hits.len() >= 2, "expected hits across shows: {}", hits.len());
         assert!(hits.iter().any(|h| h.episode.id == "e1"));
         assert!(hits.iter().any(|h| h.episode.id == "e2"));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn youtube_audio_stream_plays_through_loopback_proxy() {
+        let vid = std::env::var("YT_AUDIO_VIDEO").unwrap_or_else(|_| "fdZFcKp4fpA".into());
+        let data = dirs::data_dir().unwrap().join("ai.qiaomu.subcast");
+        let ctx = CoreCtx::open(Some(data)).unwrap();
+        let url = youtube_audio_stream(&ctx, &vid, false).await.unwrap();
+        println!("loopback url: {}", &url[..url.len().min(120)]);
+        assert!(url.starts_with("http://127.0.0.1:"));
+        let c = reqwest::Client::builder().no_proxy().build().unwrap();
+        let r0 = c.get(&url).header("Range", "bytes=0-1").send().await.unwrap();
+        println!("bytes=0-1 -> {} ct={:?} cr={:?}", r0.status(), r0.headers().get("content-type"), r0.headers().get("content-range"));
+        assert_eq!(r0.status().as_u16(), 206);
+        let r1 = c.get(&url).header("Range", "bytes=0-").send().await.unwrap();
+        println!("bytes=0- -> {} ct={:?} cl={:?} cr={:?}", r1.status(), r1.headers().get("content-type"), r1.headers().get("content-length"), r1.headers().get("content-range"));
+        assert_eq!(r1.status().as_u16(), 206);
+        let r2 = c.get(&url).header("Range", "bytes=20000000-20001023").send().await.unwrap();
+        println!("bytes=20M -> {} cl={:?} cr={:?}", r2.status(), r2.headers().get("content-length"), r2.headers().get("content-range"));
+        assert_eq!(r2.status().as_u16(), 206);
+        assert_eq!(r2.bytes().await.unwrap().len(), 1024);
     }
 }
