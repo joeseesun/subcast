@@ -198,7 +198,7 @@ pub async fn probe(kind: Kind, path: &Path) -> Result<&'static str> {
         Kind::Claude | Kind::Codex | Kind::Antigravity => Ok(login(kind, path).await),
         _ => {
             let conn = Acp::start(kind, path).await?;
-            let r = conn.new_session().await;
+            let r = conn.session().await;
             conn.close().await;
             match r {
                 Ok(_) => Ok("ready"),
@@ -225,7 +225,7 @@ pub async fn models(kind: Kind, path: &Path) -> Result<Vec<AgentModel>> {
         }
         _ => {
             let conn = Acp::start(kind, path).await.map_err(|e| friendly(kind, e))?;
-            let r = conn.rpc.request("session/new", json!({ "cwd": work_dir()?.to_string_lossy(), "mcpServers": [] }), 60).await;
+            let r = conn.session_info().await;
             conn.close().await;
             Ok(parse_acp_models(&r.map_err(|e| friendly(kind, e))?))
         }
@@ -759,9 +759,11 @@ struct Rpc {
 }
 
 impl Rpc {
-    async fn spawn(path: &Path, args: &[&str]) -> Result<Rpc> {
+    async fn spawn(path: &Path, args: &[&str]) -> Result<Rpc> { Rpc::spawn_env(path, args, &[]).await }
+
+    async fn spawn_env(path: &Path, args: &[&str], envs: &[(&str, &str)]) -> Result<Rpc> {
         let mut c = command(path);
-        c.args(args).current_dir(work_dir()?).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.args(args).envs(envs.iter().copied()).current_dir(work_dir()?).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = c.spawn().map_err(|e| anyhow!("无法启动 {}：{e}", path.display()))?;
         let stdin = child.stdin.take().unwrap();
         let stdout = child.stdout.take().unwrap();
@@ -855,6 +857,16 @@ impl Rpc {
     }
 
     async fn notify(&self, method: &str, params: Value) -> Result<()> { self.send(&json!({ "jsonrpc": "2.0", "method": method, "params": params })).await }
+
+    /// Sends a request without waiting for its answer (which is then dropped rather than queued as an event).
+    async fn fire(&self, method: &str, params: Value) {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (tx, _rx) = oneshot::channel();
+        self.waiting.lock().await.insert(id, tx);
+        if self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await.is_err() {
+            self.waiting.lock().await.remove(&id);
+        }
+    }
 
     async fn reply(&self, id: &Value, result: Value) -> Result<()> { self.send(&json!({ "jsonrpc": "2.0", "id": id, "result": result })).await }
 
@@ -1021,7 +1033,9 @@ impl Codex {
 
 /// `spare`: a session already asked for while the process was idle, so the next question skips the ~2–3 s
 /// session/new (each request still gets its own session, so answers never see each other's text).
-struct Acp { kind: Kind, rpc: Rpc, spare: parking_lot::Mutex<Option<oneshot::Receiver<Value>>> }
+/// `can_close`: the agent takes session/close, sent once a request's session is done with. `db`: OpenCode's database
+/// for this process (opencode_db), removed on close.
+struct Acp { kind: Kind, rpc: Rpc, spare: parking_lot::Mutex<Option<oneshot::Receiver<Value>>>, can_close: bool, db: Option<PathBuf> }
 
 /// Marks a start refused because this agy has no `acp` (agy_friendly turns it into an upgrade hint).
 const AGY_TOO_OLD: &str = "agy has no acp server";
@@ -1052,7 +1066,32 @@ fn agy_flags(help: &str) -> Result<Vec<&'static str>> {
     if help.contains("--include-default-customizations") { v.push("--include-default-customizations=false"); }
     if help.contains("--disable-telemetry") || help.contains("--disable_telemetry") { v.push("--disable-telemetry"); }
     if help.contains("--process-per-session") { v.push("--process-per-session"); }
+    if agy_own_data_dir() && help.contains("--app-data-dir") { v.push(AGY_DATA_FLAG); }
     Ok(v)
+}
+
+/// agy keeps every session it serves (the whole prompt, transcript included), and its /resume lists sessions from
+/// all folders, so SubCast's one-session-per-request would flood the listener's own agy history. So agy runs on a
+/// data folder of its own: `~/.gemini/antigravity-subcast` (agy takes only a name under ~/.gemini, no absolute path).
+const AGY_DATA_DIR: &str = "antigravity-subcast";
+const AGY_DATA_FLAG: &str = "--app-data-dir=antigravity-subcast";
+
+/// Where it's known that agy's login doesn't live in the data folder: on macOS it is in the keychain (see login()),
+/// and agy started on an empty folder answers as usual. Elsewhere unchecked, so agy keeps its default folder there.
+fn agy_own_data_dir() -> bool { cfg!(target_os = "macos") }
+
+/// Sessions SubCast's agy kept are of no use once answered; those older than a day are removed so its folder stays
+/// small (a session is a few hundred KB). Only `conversations/` and `brain/` of SubCast's own folder are touched.
+fn prune_agy_sessions(root: &Path, older_than: Duration) {
+    let Some(cutoff) = std::time::SystemTime::now().checked_sub(older_than) else { return };
+    for sub in ["conversations", "brain"] {
+        let Ok(entries) = std::fs::read_dir(root.join(sub)) else { continue };
+        for e in entries.flatten() {
+            if !e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) { continue; }
+            let p = e.path();
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+    }
 }
 
 /// The effort words agy puts after a model family in the ids it lists ("gemini-3.8-flash-medium").
@@ -1084,9 +1123,40 @@ fn acp_args(kind: Kind) -> &'static [&'static str] {
     match kind {
         // Its own agent definition (written into the work folder): no tools, none of the user's MCP servers,
         // skills or customisations.
-        // --include-default-customizations=false and --disable-telemetry too, where this agy has them (agy_flags).
+        // --include-default-customizations=false, --disable-telemetry and its own data folder too, where this agy
+        // has them (agy_flags).
         Kind::Antigravity => &["acp", "--agent", "subcast"],
         Kind::Kimi => &["acp"], Kind::Opencode => &["acp"], _ => &[]
+    }
+}
+
+/// OpenCode keeps sessions in its database and lists those of every folder outside a git repository together (its
+/// "global" project), so SubCast's would show among the listener's own. Each OpenCode process SubCast starts gets a
+/// database file of its own instead (OPENCODE_DB, an absolute path), removed when the process is closed; the login
+/// is in auth.json, not the database, so it still applies. Versions without OPENCODE_DB ignore it.
+/// (`:memory:` doesn't do: OpenCode then loses the turn it just wrote and compacts the session over and over.)
+fn opencode_db() -> Result<PathBuf> {
+    let dir = std::env::temp_dir().join("subcast-agent-data").join("opencode");
+    std::fs::create_dir_all(&dir)?;
+    // Left by a process that wasn't closed (SubCast quit or crashed).
+    prune_old_files(&dir, Duration::from_secs(24 * 3600));
+    Ok(dir.join(format!("{}.db", uuid::Uuid::new_v4())))
+}
+
+fn prune_old_files(dir: &Path, older_than: Duration) {
+    let Some(cutoff) = std::time::SystemTime::now().checked_sub(older_than) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+
+/// An SQLite database with its -wal and -shm files.
+fn remove_db(db: &Path) {
+    for suffix in ["", "-wal", "-shm"] {
+        let mut p = db.as_os_str().to_owned();
+        p.push(suffix);
+        let _ = std::fs::remove_file(PathBuf::from(p));
     }
 }
 
@@ -1122,20 +1192,27 @@ fn too_old(kind: Kind, path: &Path) -> anyhow::Error {
     anyhow!("{name} 版本太旧，不支持 SubCast 需要的 ACP 模式（{at}）。请在终端运行 {cmd} 升级，再回到 SubCast 点「重新检测」")
 }
 
-async fn initialize(rpc: &Rpc) -> Result<()> {
+/// Its answer: the agent's capabilities.
+async fn initialize(rpc: &Rpc) -> Result<Value> {
     // No file system and no terminal for the agent.
     rpc.request("initialize", json!({ "protocolVersion": 1, "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false },
-        "clientInfo": { "name": "subcast", "version": env!("CARGO_PKG_VERSION") } }), 60).await?;
-    Ok(())
+        "clientInfo": { "name": "subcast", "version": env!("CARGO_PKG_VERSION") } }), 60).await
+}
+
+/// Whether the agent takes session/close (agy and OpenCode say so), which ends a session it would otherwise keep
+/// running (agy with --process-per-session: a worker process each) until the agent exits.
+fn can_close_sessions(init: &Value) -> bool {
+    let caps = &init["agentCapabilities"];
+    caps["sessionCapabilities"].get("close").or_else(|| caps["session_capabilities"].get("close")).is_some_and(|c| !c.is_null())
 }
 
 /// Starts Gemini CLI or Qwen Code with the ACP flag its version knows.
-async fn spawn_with_acp_flag(kind: Kind, path: &Path) -> Result<Rpc> {
+async fn spawn_with_acp_flag(kind: Kind, path: &Path) -> Result<(Rpc, Value)> {
     let known = ACP_FLAG.lock().get(path).copied();
     for flag in acp_flag_order(known) {
         let rpc = Rpc::spawn(path, &[flag]).await?;
         match initialize(&rpc).await {
-            Ok(()) => { ACP_FLAG.lock().insert(path.to_path_buf(), flag); return Ok(rpc); }
+            Ok(init) => { ACP_FLAG.lock().insert(path.to_path_buf(), flag); return Ok((rpc, init)); }
             Err(e) => {
                 let rejected = rpc.stderr_after_exit().await.is_some_and(|s| is_unknown_acp_arg(&s));
                 rpc.close().await;
@@ -1156,13 +1233,24 @@ impl Acp {
             let dir = work_dir()?.join(".agents/agents/subcast");
             std::fs::create_dir_all(&dir)?;
             std::fs::write(dir.join("agent.md"), "---\nname: subcast\ndescription: Answers in text only\nmainAgent: true\nsubagent: false\ntools: []\ninheritMcp: false\ninheritCustomizations: false\nexcludeDefaultComponents: true\n---\nAnswer in text only. You have no tools.\n")?;
+            if let Some(root) = dirs::home_dir().filter(|_| args.contains(&AGY_DATA_FLAG)).map(|h| h.join(".gemini").join(AGY_DATA_DIR)) {
+                tokio::task::spawn_blocking(move || prune_agy_sessions(&root, Duration::from_secs(24 * 3600)));
+            }
         }
-        let rpc = if uses_acp_flag(kind) { spawn_with_acp_flag(kind, path).await? } else {
-            let rpc = Rpc::spawn(path, &args).await?;
-            initialize(&rpc).await?;
-            rpc
+        let db = if kind == Kind::Opencode { Some(opencode_db()?) } else { None };
+        let (rpc, init) = if uses_acp_flag(kind) { spawn_with_acp_flag(kind, path).await? } else {
+            let db_env = db.as_deref().and_then(Path::to_str).map(|p| ("OPENCODE_DB", p));
+            let rpc = Rpc::spawn_env(path, &args, db_env.as_slice()).await?;
+            match initialize(&rpc).await {
+                Ok(init) => (rpc, init),
+                Err(e) => {
+                    rpc.close().await;
+                    if let Some(db) = &db { remove_db(db); }
+                    return Err(e);
+                }
+            }
         };
-        let acp = Acp { kind, rpc, spare: parking_lot::Mutex::new(None) };
+        let acp = Acp { kind, rpc, spare: parking_lot::Mutex::new(None), can_close: can_close_sessions(&init), db };
         acp.prepare_session().await;
         Ok(acp)
     }
@@ -1178,29 +1266,41 @@ impl Acp {
         }
     }
 
-    /// The prepared session if it came through, else a new one.
-    async fn session(&self) -> Result<String> {
+    /// The session/new answer for the prepared session if it came through, else for a new one. Taking the prepared
+    /// one (also for a probe or the model list) leaves no unused empty session behind in the agent's history.
+    async fn session_info(&self) -> Result<Value> {
         let spare = self.spare.lock().take();
         if let Some(rx) = spare {
             if let Ok(Ok(v)) = tokio::time::timeout(Duration::from_secs(30), rx).await {
-                if let Some(id) = v["result"]["sessionId"].as_str() { return Ok(id.to_string()); }
+                if v["result"]["sessionId"].is_string() { return Ok(v["result"].clone()); }
             }
         }
-        self.new_session().await
+        self.rpc.request("session/new", json!({ "cwd": work_dir()?.to_string_lossy(), "mcpServers": [] }), 60).await
     }
 
-    async fn new_session(&self) -> Result<String> {
-        let r = self.rpc.request("session/new", json!({ "cwd": work_dir()?.to_string_lossy(), "mcpServers": [] }), 60).await?;
+    async fn session(&self) -> Result<String> {
+        let r = self.session_info().await?;
         r["sessionId"].as_str().map(str::to_string).ok_or_else(|| anyhow!("本机 AI 没有返回会话"))
+    }
+
+    /// Ends a session that is done with, without waiting for the agent's answer.
+    async fn close_session(&self, session: &str) {
+        if self.can_close && self.rpc.alive() { self.rpc.fire("session/close", json!({ "sessionId": session })).await; }
     }
 
     async fn ask(&self, req: &Request<'_>, cancel: Arc<AtomicBool>, on_delta: &(impl Fn(&str) + Send)) -> Result<String> {
         // A session per request (cheap in a running agent), so one answer never sees another's text.
         let session = self.session().await?;
+        let r = self.ask_in(&session, req, cancel, on_delta).await;
+        self.close_session(&session).await;
+        r
+    }
+
+    async fn ask_in(&self, session: &str, req: &Request<'_>, cancel: Arc<AtomicBool>, on_delta: &(impl Fn(&str) + Send)) -> Result<String> {
         if let Some(m) = req.model.filter(|m| !m.is_empty()) {
             // A model the agent doesn't take answers with its own default; agy's is a slow high-thinking one, and its
             // choice is the listener's, so it says so rather than answering on another model.
-            if !self.select_model(&session, m).await && self.kind == Kind::Antigravity {
+            if !self.select_model(session, m).await && self.kind == Kind::Antigravity {
                 return Err(anyhow!("Antigravity CLI 现在不提供所选的模型「{m}」，请在 SubCast 的设置里重新选一个模型"));
             }
         }
@@ -1218,7 +1318,7 @@ impl Acp {
                 Ok(done) => {
                     if let Some(e) = done.get("error") { return Err(anyhow!("{}", e["message"].as_str().unwrap_or("本机 AI 出错"))); }
                     // Late chunks can still be queued: take what is there.
-                    while let Ok(v) = self.rpc.event(0).await { self.on_update(&v, &session, &mut text, on_delta).await; }
+                    while let Ok(v) = self.rpc.event(0).await { self.on_update(&v, session, &mut text, on_delta).await; }
                     self.prepare_session().await;
                     // agy's failed model call is an ordinary reply: its last line is the error (friendly() words it).
                     if self.kind == Kind::Antigravity { if let Some(line) = agy_error_line(&text) { return Err(anyhow!("{line}")); } }
@@ -1250,7 +1350,7 @@ impl Acp {
                 Ok(None) => return Err(anyhow!("本机 AI 意外退出：{}", self.rpc.last_error())),
                 Err(_) => continue,
             };
-            self.on_update(&v, &session, &mut text, on_delta).await;
+            self.on_update(&v, session, &mut text, on_delta).await;
         }
     }
 
@@ -1283,7 +1383,10 @@ impl Acp {
         }
     }
 
-    async fn close(&self) { self.rpc.close().await }
+    async fn close(&self) {
+        self.rpc.close().await;
+        if let Some(db) = &self.db { remove_db(db); }
+    }
 }
 
 #[cfg(test)]
@@ -1375,6 +1478,37 @@ mod agy_tests {
     }
 
     #[test]
+    fn agy_runs_on_its_own_data_folder_where_it_can() {
+        // As agy 1.5.31 lists it.
+        let help = "Usage: agy acp [flags]\n\nStart the Agent Client Protocol (ACP) stdio server\n  --agent  Agent for the ACP session\n  --app-data-dir  Path where application data is stored (default antigravity-cli)\n";
+        assert_eq!(agy_flags(help).unwrap().contains(&AGY_DATA_FLAG), cfg!(target_os = "macos"));
+        assert!(AGY_DATA_FLAG.ends_with(AGY_DATA_DIR) && !AGY_DATA_DIR.contains('/'));
+        // An agy without the flag is started as before.
+        assert!(!agy_flags("Usage: agy acp [flags]\n  --agent  Agent\n").unwrap().contains(&AGY_DATA_FLAG));
+    }
+
+    #[test]
+    fn prunes_only_old_sessions_of_its_own_folder() {
+        let root = std::env::temp_dir().join(format!("subcast-agy-prune-{}", uuid::Uuid::new_v4()));
+        let day_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 3600);
+        std::fs::create_dir_all(root.join("conversations")).unwrap();
+        std::fs::create_dir_all(root.join("brain/old")).unwrap();
+        std::fs::create_dir_all(root.join("brain/new")).unwrap();
+        for f in ["conversations/old.db", "conversations/new.db", "settings.json"] { std::fs::write(root.join(f), "x").unwrap(); }
+        for p in ["conversations/old.db", "brain/old", "settings.json"] {
+            std::fs::File::open(root.join(p)).unwrap().set_modified(day_ago).unwrap();
+        }
+        prune_agy_sessions(&root, Duration::from_secs(24 * 3600));
+        assert!(!root.join("conversations/old.db").exists() && !root.join("brain/old").exists());
+        assert!(root.join("conversations/new.db").exists() && root.join("brain/new").exists());
+        // Nothing outside conversations/ and brain/.
+        assert!(root.join("settings.json").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+        // A folder that isn't there yet is fine.
+        prune_agy_sessions(&root, Duration::from_secs(1));
+    }
+
+    #[test]
     fn errors_agy_writes_as_the_reply() {
         let quota = "Here is part of it.\n\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h18m40s.\n";
         let line = agy_error_line(quota).unwrap();
@@ -1414,6 +1548,34 @@ mod acp_flag_tests {
         assert_eq!(acp_flag_order(Some("--acp")), ["--acp", "--experimental-acp"]);
         assert!(uses_acp_flag(Kind::Gemini) && uses_acp_flag(Kind::Qwen) && !uses_acp_flag(Kind::Kimi));
         assert!(acp_args(Kind::Gemini).is_empty());
+    }
+
+    #[test]
+    fn sessions_are_closed_where_the_agent_takes_it() {
+        // agy 1.5.31 (both spellings) and OpenCode 1.19.5 advertise close; Kimi Code 1.52 doesn't.
+        let agy = json!({ "agentCapabilities": { "loadSession": true, "sessionCapabilities": { "resume": {}, "close": {}, "list": {} }, "session_capabilities": { "close": {} } } });
+        let opencode = json!({ "agentCapabilities": { "sessionCapabilities": { "close": {}, "fork": {}, "list": {}, "resume": {} } } });
+        let kimi = json!({ "agentCapabilities": { "loadSession": true, "sessionCapabilities": { "list": {}, "resume": {} } } });
+        assert!(can_close_sessions(&agy) && can_close_sessions(&opencode));
+        assert!(!can_close_sessions(&kimi) && !can_close_sessions(&json!({})) && !can_close_sessions(&json!({ "agentCapabilities": { "sessionCapabilities": { "close": null } } })));
+    }
+
+    #[test]
+    fn opencode_gets_a_database_of_its_own_per_process() {
+        let (a, b) = (opencode_db().unwrap(), opencode_db().unwrap());
+        assert!(a.is_absolute() && a != b && a.parent() == b.parent());
+        assert!(a.extension().is_some_and(|e| e == "db"));
+        for suffix in ["", "-wal", "-shm"] { std::fs::write(format!("{}{suffix}", a.display()), "x").unwrap(); }
+        std::fs::write(&b, "x").unwrap();
+        remove_db(&a);
+        assert!(["", "-wal", "-shm"].iter().all(|s| !PathBuf::from(format!("{}{s}", a.display())).exists()));
+        // Leftovers go once they are a day old; others' files stay.
+        std::fs::File::open(&b).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 3600)).unwrap();
+        let c = opencode_db().unwrap();
+        std::fs::write(&c, "x").unwrap();
+        prune_old_files(c.parent().unwrap(), Duration::from_secs(24 * 3600));
+        assert!(!b.exists() && c.exists());
+        remove_db(&c);
     }
 
     #[test]
