@@ -109,6 +109,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .nav.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
 .side-label { margin: 18px 10px 6px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: 0.5px; }
 .show-list { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.show-group { display: flex; flex-direction: column; gap: 1px; }
+.show-group-label { margin: 10px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-group:first-child .show-group-label { margin-top: 2px; }
+.sidebar.rail .show-group-label { display: none; }
 .show-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; text-align: left; color: var(--text-2); }
 .show-item:hover { background: var(--soft); }
 .show-item.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
@@ -3206,7 +3210,15 @@ details.vclip-adv[open] > summary .vclip-chev { transform: rotate(180deg); }
 .show-rename-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 4px; }
 .show-rename-input { flex: 1 1 200px; max-width: 360px; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 16px; font-weight: 600; outline: none; }
 .manage-row .manage-edit { margin-left: auto; opacity: 0; transition: opacity .15s; flex: none; }
-.manage-row:hover .manage-edit, .manage-row .manage-edit:focus-visible { opacity: 1; }
+.manage-row:hover .manage-edit, .manage-row .manage-edit:focus-visible, .manage-row .manage-group { opacity: 1; }
+.manage-group { flex: none; max-width: 96px; height: 24px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manage-group:hover, .manage-group:focus-visible { background: var(--soft); color: var(--text); }
+.manage-group.in { color: var(--text-2); }
+.group-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.group-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 4px 2px 9px; border-radius: 999px; background: var(--soft); color: var(--text-2); font-size: 12px; }
+.group-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.group-add { display: inline-flex; align-items: center; gap: 6px; }
+.group-add input { width: 120px; height: 26px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 7px; background: var(--bg); color: var(--text); font-size: 12.5px; outline: none; }
 .manage-rename { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .manage-rename input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
 /* Settings › AI 问答与导读: two sample bubbles that follow the size slider. */
@@ -5052,9 +5064,9 @@ body:has(.video.theater) .ui-tip {
 
 /* ---- Sidebar tooltip wrappers, Library Hub & Research Chatbot Workbench ---- */
 .sidebar nav > .tip-anchor,
-.show-list > .tip-anchor { width: 100%; display: flex; }
+.show-list .tip-anchor { width: 100%; display: flex; }
 .sidebar.rail nav > .tip-anchor,
-.sidebar.rail .show-list > .tip-anchor { justify-content: center; }
+.sidebar.rail .show-list .tip-anchor { justify-content: center; }
 .side-foot > .tip-anchor:has(.settings-btn) { flex: 1; display: flex; min-width: 0; }
 .sidebar.rail .side-foot > .tip-anchor:has(.settings-btn) { flex: none; }
 

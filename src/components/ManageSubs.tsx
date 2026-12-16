@@ -1,9 +1,9 @@
 // 管理订阅: every followed show and channel in one list, with a filter, a type switch and checkboxes, so
 // someone following hundreds of channels can unsubscribe from many at once. Unsubscribing keeps generated
 // subtitles, 精读 and progress, the same as the single unsubscribe on a show page.
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Check, Loader2, Pencil, Search, X } from "lucide-react";
+import { Check, FolderPlus, Loader2, Pencil, Search, Trash2, X } from "lucide-react";
 import { TextField } from "./TextField";
 import { api, type Show } from "../lib/api";
 import { showAliasPatch } from "../lib/settings";
@@ -11,8 +11,10 @@ import { useStore } from "../store";
 import { isChineseUi, t } from "../lib/i18n";
 import { ask } from "../lib/confirm";
 import { scheduleAutoSync } from "../lib/sync";
+import { addGroup, assignGroup, deleteGroup, groupShows, renameGroup, showGroupOf } from "../lib/showOrder";
 import { useNameMatch, useShowName } from "../lib/zh";
 import { Modal } from "./Chrome";
+import { Popover } from "./Popover";
 import { showIcon } from "./Lists";
 
 type Kind = "all" | "podcast" | "youtube";
@@ -20,16 +22,21 @@ const kindOf = (s: Show): Exclude<Kind, "all"> => (s.kind === "youtube" ? "youtu
 const kindLabel = (s: Show) => (s.kind === "youtube" ? t("YouTube 频道") : s.kind === "xiaoyuzhou" ? t("小宇宙") : s.kind === "qiaomu" ? t("乔木精读") : t("播客"));
 
 export function ManageSubs() {
-  const { shows, set, showAliases, translateNames, saveSettings } = useStore(useShallow((s) => ({ shows: s.shows, set: s.set, showAliases: s.settings.showAliases, translateNames: s.settings.translateShowNames, saveSettings: s.saveSettings })));
+  const { shows, set, showAliases, showGroups, showGroupOf: membership, translateNames, saveSettings } = useStore(useShallow((s) => ({ shows: s.shows, set: s.set, showAliases: s.settings.showAliases, showGroups: s.settings.showGroups, showGroupOf: s.settings.showGroupOf, translateNames: s.settings.translateShowNames, saveSettings: s.saveSettings })));
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
   const matches = useNameMatch();
   const close = () => { if (!progress) set({ manageOpen: false }); };
 
+  const groups = showGroups ?? [];
   const mixed = shows.some((s) => kindOf(s) === "youtube") && shows.some((s) => kindOf(s) === "podcast");
-  const shown = shows.filter((s) => (kind === "all" || kindOf(s) === kind) && matches(query, s.title, s.author, showAliases?.[s.id]));
+  // Same order as the sidebar: a custom name sorts in place of the original title, inside the user's groups.
+  const ordered = useMemo(() => groupShows(shows, membership, groups, showAliases).flatMap((g) => g.shows), [shows, membership, groups, showAliases]);
+  const shown = ordered.filter((s) => (kind === "all" || kindOf(s) === kind) && matches(query, s.title, s.author, showAliases?.[s.id]));
   // Selecting acts on the visible rows; a pick hidden by the filter stays picked (and counted).
   const allShown = shown.length > 0 && shown.every((s) => picked.has(s.id));
   const filtered = !!query.trim() || kind !== "all";
@@ -39,6 +46,29 @@ export function ManageSubs() {
     setPicked(n);
   };
   const toggle = (id: string, on: boolean) => { const n = new Set(picked); on ? n.add(id) : n.delete(id); setPicked(n); };
+
+  // Groups live in settings, next to custom names. A refused change (blank or duplicate) does nothing.
+  const add = () => {
+    const next = addGroup(groups, draft);
+    if (!next) return;
+    void saveSettings({ showGroups: next });
+    setDraft("");
+    setAdding(false);
+  };
+  const rename = (from: string, to: string) => {
+    const next = renameGroup(groups, membership ?? {}, from, to);
+    if (next) void saveSettings({ showGroups: next.groups, showGroupOf: next.showGroups });
+  };
+  const removeGroup = async (name: string) => {
+    const ok = await ask({ title: t("删除分组「{name}」？", { name }), message: t("里面的订阅会回到未分组，不会被取消订阅。"), ok: t("删除分组"), danger: true });
+    if (ok) {
+      const next = deleteGroup(groups, membership ?? {}, name);
+      void saveSettings({ showGroups: next.groups, showGroupOf: next.showGroups });
+    }
+  };
+  const move = (showId: string, group: string | undefined) => {
+    void saveSettings({ showGroupOf: assignGroup(groups, membership ?? {}, showId, group) });
+  };
 
   const remove = async () => {
     const ids = shows.filter((s) => picked.has(s.id)).map((s) => s.id);
@@ -76,6 +106,26 @@ export function ManageSubs() {
             <button className="link-btn small" onClick={toggleShown} disabled={!shown.length || progress != null}>{allShown ? (filtered ? t("取消选择这些") : t("全不选")) : filtered ? t("选中这 {n} 个", { n: shown.length }) : t("全选")}</button>
           </span>
         </div>
+        <div className="group-bar">
+          {groups.map((g) => <GroupChip key={g} name={g} disabled={progress != null} onRename={(to) => rename(g, to)} onDelete={() => void removeGroup(g)} />)}
+          {adding ? (
+            <span className="group-add">
+              <input
+                value={draft}
+                autoFocus
+                maxLength={40}
+                placeholder={t("分组名称")}
+                aria-label={t("分组名称")}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") add(); if (e.key === "Escape") { setAdding(false); setDraft(""); } }}
+              />
+              <button type="button" className="icon-btn sm" aria-label={t("保存")} onClick={add}><Check size={13} /></button>
+              <button type="button" className="icon-btn sm" aria-label={t("取消")} onClick={() => { setAdding(false); setDraft(""); }}><X size={13} /></button>
+            </span>
+          ) : (
+            <button type="button" className="link-btn small" disabled={progress != null} onClick={() => setAdding(true)}><FolderPlus size={13} /> {t("新建分组")}</button>
+          )}
+        </div>
         <div className="pick-tools">
           <TextField size="sm" value={query} onValue={setQuery} icon={<Search size={14} />} clearable autoFocus placeholder={t("按名字筛选")} aria-label={t("按名字筛选")} />
           {mixed && (
@@ -87,7 +137,7 @@ export function ManageSubs() {
           )}
         </div>
         <div className="import-list manage-list">
-          {shown.map((s) => <ManageRow key={s.id} show={s} on={picked.has(s.id)} disabled={progress != null} onChange={(on) => toggle(s.id, on)} />)}
+          {shown.map((s) => <ManageRow key={s.id} show={s} on={picked.has(s.id)} disabled={progress != null} groups={groups} group={showGroupOf(s.id, membership, groups)} onChange={(on) => toggle(s.id, on)} onMove={(g) => move(s.id, g)} />)}
           {!shown.length && <p className="muted small list-empty">{shows.length ? t("没有名字里带「{q}」的", { q: query.trim() }) : t("还没有订阅")}</p>}
         </div>
         <div className="modal-foot">
@@ -104,7 +154,46 @@ export function ManageSubs() {
   );
 }
 
-function ManageRow({ show, on, disabled, onChange }: { show: Show; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+function GroupChip({ name, disabled, onRename, onDelete }: { name: string; disabled: boolean; onRename: (to: string) => void; onDelete: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  if (editing) {
+    const commit = () => { onRename(draft); setEditing(false); };
+    return (
+      <span className="group-add">
+        <input value={draft} autoFocus maxLength={40} aria-label={t("重命名分组")} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} />
+        <button type="button" className="icon-btn sm" aria-label={t("保存")} onClick={commit}><Check size={13} /></button>
+        <button type="button" className="icon-btn sm" aria-label={t("取消")} onClick={() => setEditing(false)}><X size={13} /></button>
+      </span>
+    );
+  }
+  return (
+    <span className="group-chip">
+      <span>{name}</span>
+      <button type="button" className="icon-btn sm" disabled={disabled} aria-label={t("重命名分组")} onClick={() => { setDraft(name); setEditing(true); }}><Pencil size={12} /></button>
+      <button type="button" className="icon-btn sm" disabled={disabled} aria-label={t("删除分组")} onClick={onDelete}><Trash2 size={12} /></button>
+    </span>
+  );
+}
+
+function GroupPicker({ groups, group, disabled, onMove }: { groups: string[]; group: string | undefined; disabled: boolean; onMove: (group: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (!groups.length) return null;
+  return (
+    <>
+      <button ref={anchor} type="button" className={`manage-group${group ? " in" : ""}`} disabled={disabled} aria-label={t("移动到分组")} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}>{group ?? t("未分组")}</button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} role="menu" ariaLabel={t("移动到分组")}>
+        <div className="menu">
+          <button type="button" role="menuitem" className={!group ? "on" : ""} onClick={() => { onMove(undefined); setOpen(false); }}>{t("未分组")}</button>
+          {groups.map((g) => <button key={g} type="button" role="menuitem" className={g === group ? "on" : ""} onClick={() => { onMove(g); setOpen(false); }}>{g}</button>)}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+function ManageRow({ show, on, disabled, groups, group, onChange, onMove }: { show: Show; on: boolean; disabled: boolean; groups: string[]; group: string | undefined; onChange: (on: boolean) => void; onMove: (group: string | undefined) => void }) {
   const { zh, orig, aliased } = useShowName(show.title, show.id);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -144,6 +233,7 @@ function ManageRow({ show, on, disabled, onChange }: { show: Show; on: boolean; 
             <span className="clamp1">{zh ?? orig}</span>
             <span className="manage-meta clamp1">{kindLabel(show)}{zh ? ` · ${orig}` : show.author && show.author !== show.title ? ` · ${show.author}` : ""}</span>
           </span>
+          <GroupPicker groups={groups} group={group} disabled={disabled} onMove={onMove} />
           <button type="button" className="icon-btn sm manage-edit" disabled={disabled} title={t("重命名")} aria-label={t("重命名")} onClick={startEdit}><Pencil size={13} /></button>
         </>
       )}
