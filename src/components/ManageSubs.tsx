@@ -1,7 +1,7 @@
 // 管理订阅: every followed show and channel in one list, with a filter, a type switch and checkboxes, so
 // someone following hundreds of channels can unsubscribe from many at once. Unsubscribing keeps generated
 // subtitles, 精读 and progress, the same as the single unsubscribe on a show page.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Check, Loader2, Pencil, Search, X } from "lucide-react";
 import { TextField } from "./TextField";
@@ -11,6 +11,7 @@ import { useStore } from "../store";
 import { isChineseUi, t } from "../lib/i18n";
 import { ask } from "../lib/confirm";
 import { scheduleAutoSync } from "../lib/sync";
+import { sortShowsByName } from "../lib/showOrder";
 import { useNameMatch, useShowName } from "../lib/zh";
 import { Modal } from "./Chrome";
 import { showIcon } from "./Lists";
@@ -29,7 +30,9 @@ export function ManageSubs() {
   const close = () => { if (!progress) set({ manageOpen: false }); };
 
   const mixed = shows.some((s) => kindOf(s) === "youtube") && shows.some((s) => kindOf(s) === "podcast");
-  const shown = shows.filter((s) => (kind === "all" || kindOf(s) === kind) && matches(query, s.title, s.author, showAliases?.[s.id]));
+  // Same order as the sidebar: a custom name sorts in place of the original title. Search already matches it.
+  const ordered = useMemo(() => sortShowsByName(shows, showAliases), [shows, showAliases]);
+  const shown = ordered.filter((s) => (kind === "all" || kindOf(s) === kind) && matches(query, s.title, s.author, showAliases?.[s.id]));
   // Selecting acts on the visible rows; a pick hidden by the filter stays picked (and counted).
   const allShown = shown.length > 0 && shown.every((s) => picked.has(s.id));
   const filtered = !!query.trim() || kind !== "all";

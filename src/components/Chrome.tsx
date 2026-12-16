@@ -18,6 +18,7 @@ import { useNotes } from "../lib/notes";
 import { SleepTimerPopover } from "./SleepTimerPopover";
 import { Tooltip } from "./Tooltip";
 import logoUrl from "../assets/logo.png";
+import { sortShowsByName } from "../lib/showOrder";
 import { showIcon } from "./Lists";
 import { EqBars, SearchArt, useKonami, useTaps } from "./Illustrations";
 import { recordFeatureUsed } from "../lib/launchTips";
@@ -58,8 +59,10 @@ export function Sidebar() {
   const showSubs = rail || subsOpen;
   const showCuratedList = rail || curatedOpen;
   // A long list shows its first SUBS_SHORT, plus the open show wherever it sits.
-  const long = !rail && shows.length > SUBS_LONG;
-  const listed = long && !subsAll ? shows.filter((s, i) => i < SUBS_SHORT || is({ kind: "show", id: s.id })) : shows;
+  // The library orders by the original title. A custom name takes that place, so renaming moves the row.
+  const ordered = useMemo(() => sortShowsByName(shows, showAliases), [shows, showAliases]);
+  const long = !rail && ordered.length > SUBS_LONG;
+  const listed = long && !subsAll ? ordered.filter((s, i) => i < SUBS_SHORT || is({ kind: "show", id: s.id })) : ordered;
   const unplayedAll = shows.reduce((n, s) => n + (s.newCount ?? s.unplayed), 0);
   const notesCount = useNotes((s) => s.items.length);
   const inLibrary = isLibraryView(view.kind);
