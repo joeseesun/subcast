@@ -54,6 +54,14 @@ pub struct ChatTurn {
     pub model: Option<String>,
 }
 
+/// Output budget for a long answer: a guide or a free-form question.
+///
+/// A reasoning model spends this budget on thinking before it writes the
+/// answer, so a small limit comes back as an empty reply. 8000 did exactly
+/// that for a Hunyuan guide (issue #62). 32768 matches what the interface
+/// already requests for the same two tasks.
+pub const LONG_FORM_MAX_TOKENS: u32 = 32_768;
+
 #[derive(Clone, Debug)]
 pub struct Batch {
     pub ids: Vec<usize>,
@@ -746,7 +754,7 @@ pub async fn generate_guide(
         &resolved.provider,
         &system,
         &[llm::Message { role: "user".into(), content: prompt }],
-        Some(8000),
+        Some(LONG_FORM_MAX_TOKENS),
         Some(false),
         Some(false),
         sink,
@@ -806,7 +814,7 @@ pub async fn ask_episode(
         .map(|h| llm::Message { role: h.role.clone(), content: h.content.clone() })
         .collect();
     let req_id = format!("ask-{}", uuid::Uuid::new_v4().simple());
-    let answer = ops::llm_chat(ctx, &req_id, &resolved.provider, &system, &msgs, Some(8000), Some(false), Some(false), sink).await?;
+    let answer = ops::llm_chat(ctx, &req_id, &resolved.provider, &system, &msgs, Some(LONG_FORM_MAX_TOKENS), Some(false), Some(false), sink).await?;
     history.push(ChatTurn {
         role: "assistant".into(),
         content: answer.clone(),
@@ -943,5 +951,14 @@ mod tests {
         let zh = vec![Some("你好世界".repeat(20))];
         let out = transcript_for_model(&segs, Some(&zh), 30);
         assert!(out.starts_with("[01:05] hello world"));
+    }
+
+    #[test]
+    fn long_form_budget_leaves_room_for_reasoning() {
+        // A reasoning model spends its whole output budget on thinking before
+        // it writes a word. 8000 is what the proxy reported when a Hunyuan
+        // guide came back empty (issue #62); the UI guide path already asks
+        // for 32768, so the CLI and MCP paths must match it.
+        assert!(LONG_FORM_MAX_TOKENS >= 32_768, "budget is {LONG_FORM_MAX_TOKENS}, which a reasoning model can exhaust before answering");
     }
 }
