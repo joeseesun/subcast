@@ -11,6 +11,7 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use futures_util::stream::{self, StreamExt};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -168,6 +169,18 @@ pub fn batch_shape(provider: Option<&ResolvedProvider>) -> BatchShape {
         return BatchShape { lines: 30, chars: 3000, before: 4, after: 2 };
     }
     BatchShape { lines: 24, chars: 2600, before: 3, after: 2 }
+}
+
+/// How many translation batches may be in flight at once. Local models and the local CLI agents already
+/// serialize behind their own process pool (`agents::max_parallel_limit`), so only remote APIs fan out;
+/// stacking another fan-out on top of that pool just queues inside it. Batches stay ordered, so raising
+/// this never changes which lines a batch contains or the prompt it sends.
+pub fn translate_concurrency(provider: Option<&ResolvedProvider>) -> usize {
+    match provider {
+        Some(p) if p.group == "local" || p.provider.protocol == "cli" => 1,
+        Some(_) => 3,
+        None => 1,
+    }
 }
 
 pub fn batches(segments: &[Segment], done: &[Option<String>], shape: BatchShape) -> Vec<Batch> {
@@ -457,6 +470,68 @@ pub async fn make_episode_context(
     Some(ctx_obj)
 }
 
+/// What one batch did, so several batches can run at once and still be folded back into the saved
+/// translation in their original order.
+enum BatchOutcome {
+    Google { ids: Vec<usize>, lines: Vec<String> },
+    Llm { ids: Vec<usize>, got: HashMap<usize, String> },
+    /// Cancelled, reset, or a small batch the model rejected outright: stop and keep what is saved.
+    Stop(anyhow::Error),
+    /// A batch of 4+ lines failed; translate its two halves instead.
+    Split { ids: Vec<usize> },
+}
+
+/// Runs one wave of batches, up to `concurrency` at a time, and returns their results in the same order
+/// the batches were given. `concurrency == 1` never overlaps, which is what local models and the free
+/// Google engine use.
+async fn run_wave<T, F, Fut>(concurrency: usize, wave: Vec<Batch>, run: F) -> Vec<T>
+where
+    F: Fn(Batch) -> Fut,
+    Fut: std::future::Future<Output = T>,
+{
+    if concurrency <= 1 {
+        let mut seq = Vec::with_capacity(wave.len());
+        for b in wave {
+            seq.push(run(b).await);
+        }
+        return seq;
+    }
+    stream::iter(wave).map(run).buffered(concurrency).collect().await
+}
+
+async fn run_translate_batch(
+    ctx: &CoreCtx,
+    engine: &str,
+    resolved: Option<&ResolvedProvider>,
+    segments: &[Segment],
+    batch: Batch,
+    ep: &Episode,
+    ep_ctx: Option<&EpisodeContext>,
+    target: &str,
+    polish: bool,
+    sink: &dyn ProgressSink,
+) -> BatchOutcome {
+    if engine == "google" {
+        let texts: Vec<String> = batch.ids.iter().map(|&i| segments[i].text.clone()).collect();
+        return match ops::translate_texts(ctx, &texts, Some(target)).await {
+            Ok(done) => BatchOutcome::Google { ids: batch.ids, lines: done },
+            Err(err) => BatchOutcome::Stop(err),
+        };
+    }
+    let r = resolved.unwrap();
+    match translate_batch(ctx, r, segments, &batch, &ep.title, ep.show_title.as_deref().unwrap_or(""), ep_ctx, target, polish, sink).await {
+        Ok(got) => BatchOutcome::Llm { ids: batch.ids, got },
+        Err(err) => {
+            let msg = err.to_string();
+            if msg.contains("已取消") || msg.contains("已重置") || batch.ids.len() < 4 {
+                BatchOutcome::Stop(err)
+            } else {
+                BatchOutcome::Split { ids: batch.ids }
+            }
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranslateReport {
@@ -543,24 +618,38 @@ pub async fn translate_episode(
     let mut done_batches = 0usize;
     let mut failed = 0usize;
     let mut retries: HashMap<usize, usize> = HashMap::new();
+    // Remote APIs run a few batches at once (issue #84: one request per batch, end to end, is what makes a
+    // long episode take hours). Results come back in batch order, so the saved translation and the progress
+    // counter stay identical to the old one-at-a-time loop. Local models stay at 1: they already queue
+    // inside their own process pool.
+    let concurrency = if engine == "llm" { translate_concurrency(resolved.as_ref()) } else { 1 };
 
     while !queue.is_empty() {
-        let b = queue.remove(0);
-        if engine == "google" {
-            let texts: Vec<String> = b.ids.iter().map(|&i| t.segments[i].text.clone()).collect();
-            let done = ops::translate_texts(ctx, &texts, Some(target)).await?;
-            for (j, &id) in b.ids.iter().enumerate() {
-                items[id] = done.get(j).cloned();
-            }
-        } else {
-            let r = resolved.as_ref().unwrap();
-            match translate_batch(ctx, r, &t.segments, &b, &ep.title, ep.show_title.as_deref().unwrap_or(""), ep_ctx.as_ref(), target, polish, sink).await {
-                Ok(got) => {
+        // The whole wave is sent together; `buffered` keeps the results in queue order. The batches of a
+        // wave are exactly the ones the old loop would translate next, so a failure never reaches a batch
+        // the serial loop would not have reached, and a batch that fails is split back onto the front in
+        // the same order as before.
+        let wave: Vec<Batch> = queue.drain(..concurrency.min(queue.len())).collect();
+        let outcomes = run_wave(concurrency, wave, |b| {
+            run_translate_batch(ctx, engine, resolved.as_ref(), &t.segments, b, &ep, ep_ctx.as_ref(), target, polish, sink)
+        })
+        .await;
+
+        // Applied strictly in order: a failure stops the episode exactly where the serial loop would have,
+        // and only after every earlier batch's lines are saved.
+        let mut splits: Vec<Batch> = Vec::new();
+        for outcome in outcomes {
+            match outcome {
+                BatchOutcome::Google { ids, lines } => {
+                    for (j, id) in ids.into_iter().enumerate() {
+                        items[id] = lines.get(j).cloned();
+                    }
+                }
+                BatchOutcome::Llm { ids, got } => {
                     for (id, txt) in &got {
                         items[*id] = Some(txt.clone());
                     }
-                    let missing: Vec<usize> = b.ids.iter().copied().filter(|id| !got.contains_key(id)).collect();
-                    for id in missing {
+                    for id in ids.into_iter().filter(|id| !got.contains_key(id)) {
                         let count = retries.entry(id).or_insert(0);
                         *count += 1;
                         if *count >= 3 {
@@ -570,30 +659,29 @@ pub async fn translate_episode(
                         }
                     }
                 }
-                Err(err) => {
-                    let msg = err.to_string();
-                    if msg.contains("已取消") || msg.contains("已重置") {
-                        let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
-                        return Err(err);
-                    }
-                    if b.ids.len() >= 4 {
-                        let mid = b.ids.len() / 2;
-                        queue.insert(0, Batch { ids: b.ids[mid..].to_vec() });
-                        queue.insert(0, Batch { ids: b.ids[..mid].to_vec() });
-                    } else {
-                        let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
-                        return Err(err);
-                    }
+                BatchOutcome::Stop(err) => {
+                    let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
+                    return Err(err);
+                }
+                BatchOutcome::Split { ids } => {
+                    let mid = ids.len() / 2;
+                    splits.push(Batch { ids: ids[mid..].to_vec() });
+                    splits.push(Batch { ids: ids[..mid].to_vec() });
                 }
             }
+            done_batches += 1;
+            let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
+            sink.emit(ProgressEvent::Info {
+                stage: "translate".into(),
+                message: format!("{done_batches}/{total_batches}"),
+                progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
+            });
         }
-        done_batches += 1;
-        let _ = db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?);
-        sink.emit(ProgressEvent::Info {
-            stage: "translate".into(),
-            message: format!("{done_batches}/{total_batches}"),
-            progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
-        });
+        // Halves of a failed batch go back to the very front, the later half first so the earlier half is
+        // translated next — the same order the old loop produced with two inserts at position 0.
+        for split in splits.into_iter().rev() {
+            queue.insert(0, split);
+        }
     }
 
     db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?)?;
@@ -910,6 +998,52 @@ pub fn episode_needs_translation(t: &Transcript) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn provider(group: &str, protocol: &str) -> ResolvedProvider {
+        ResolvedProvider {
+            provider: llm::Provider { id: "p".into(), protocol: protocol.into(), base_url: String::new(), model: "m".into() },
+            group: group.into(),
+            needs_key: false,
+        }
+    }
+
+    #[test]
+    fn remote_apis_translate_three_batches_at_once_local_stays_serial() {
+        // A remote API is one HTTP call per batch, so a few may fly together. A local model or a local CLI
+        // agent already queues inside its own process pool, and a second fan-out there only piles up.
+        assert_eq!(translate_concurrency(Some(&provider("cloud", "openai"))), 3);
+        assert_eq!(translate_concurrency(Some(&provider("cloud", "anthropic"))), 3);
+        assert_eq!(translate_concurrency(Some(&provider("local", "openai"))), 1);
+        assert_eq!(translate_concurrency(Some(&provider("cli", "cli"))), 1);
+        assert_eq!(translate_concurrency(None), 1);
+    }
+
+    #[tokio::test]
+    async fn a_wave_overlaps_slow_requests_but_keeps_batch_order() {
+        // Three batches that each take 150ms. Run together they finish in about one batch's time, not
+        // three, and the answers still come back in the order the batches were handed in.
+        let wave: Vec<Batch> = (0..3).map(|i| Batch { ids: vec![i] }).collect();
+        let started = std::time::Instant::now();
+        let out: Vec<(usize, usize)> = run_wave(3, wave, |b| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            (b.ids[0], b.ids[0] * 10)
+        })
+        .await;
+        let elapsed = started.elapsed();
+        assert_eq!(out, vec![(0, 0), (1, 10), (2, 20)]);
+        assert!(elapsed < std::time::Duration::from_millis(350), "ran one after another: {elapsed:?}");
+
+        // With no concurrency the same work takes the full sum, so the speedup above is real.
+        let wave: Vec<Batch> = (0..3).map(|i| Batch { ids: vec![i] }).collect();
+        let serial = std::time::Instant::now();
+        let out = run_wave(1, wave, |b| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            b.ids[0]
+        })
+        .await;
+        assert_eq!(out, vec![0, 1, 2]);
+        assert!(serial.elapsed() >= std::time::Duration::from_millis(450));
+    }
 
     #[test]
     fn batches_split_by_lines_chars_and_gaps() {
