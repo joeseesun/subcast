@@ -1,3 +1,7 @@
+// [INPUT]: 以 tk 标记各版本的中文更新条目。
+// [OUTPUT]: 导出按版本倒序排列的 CHANGELOG。
+// [POS]: 设置页和更新提示共用的版本记录。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { tk } from "./i18n";
 
 export type ChangelogItemKind = "new" | "improve" | "fix";
@@ -14,6 +18,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.3.29",
+    date: "2026-12-28",
+    items: [
+      { kind: "fix", text: tk("官网或 GitHub 其中一处不可用时，仍可检查更新。下载中断或验签失败会自动换源重试。") },
+      { kind: "new", text: tk("订阅可以分组，组内按自定义名称排序。") },
+      { kind: "fix", text: tk("同步收藏和最近播放时可恢复独立添加的 YouTube 与小宇宙单集。缺少资料的收藏会保留原位，支持重试。") },
+      { kind: "improve", text: tk("改进 YouTube 历史节目加载。获取模型列表后，可在各项 AI 功能中选择已保存的模型。") },
+      { kind: "improve", text: tk("CLI 和 MCP 支持三批并行云端翻译，导读和问答可生成更长的回答。改进本机 AI 会话隔离。") },
+    ],
+  },
   {
     version: "0.3.28",
     date: "2026-12-14",
