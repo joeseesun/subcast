@@ -851,6 +851,11 @@ body.resizing iframe, body.resizing video { pointer-events: none; }
 .ep-item { display: flex; gap: 14px; padding: 12px; border-radius: 12px; cursor: pointer; transition: background .12s var(--ease); }
 .ep-item + .ep-item { margin-top: 2px; }
 .ep-item:hover { background: var(--soft); }
+.favorite-placeholder { cursor: default; }
+.favorite-placeholder:hover { background: var(--soft); }
+.favorite-placeholder .ep-thumb { opacity: .7; }
+.favorite-placeholder .cover-fallback { display: grid; place-items: center; color: var(--muted); }
+.favorite-placeholder .favorite-retry { margin-left: auto; flex: none; }
 .ep-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ep-thumb { flex: none; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; background: var(--soft); margin-top: 2px; }
 .ep-thumb img, .ep-thumb .cover-fallback { width: 100%; height: 100%; object-fit: cover; }

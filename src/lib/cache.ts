@@ -1,5 +1,6 @@
 // Lightweight in-memory SWR cache and scroll restoration across page switches.
 import { api, type Episode } from "./api";
+import { createFavoriteLookup } from "./favoriteEpisodes";
 
 const MAX_BY_ID = 2000;
 
@@ -8,6 +9,10 @@ let recentCache: Episode[] | null = null;
 const showCache = new Map<string, Episode[]>();
 const byId = new Map<string, Episode>();
 const scrollPos = new Map<string, number>();
+
+export type { FavoriteResolution } from "./favoriteEpisodes";
+const favoriteLookup = createFavoriteLookup((id) => api.getEpisode(id), byId, rememberEpisodes);
+export const getFavoriteEpisodes = favoriteLookup.resolve;
 
 /** Stores episodes in the bounded by-id lookup cache so list views avoid N+1 getEpisode IPC calls. */
 export function rememberEpisodes(list: Episode[]) {
@@ -75,7 +80,9 @@ export function setShowEpisodes(showId: string, list: Episode[]) {
 }
 
 /** Clears cached episode lists (all or for a specific show) after subscription/refresh mutations. */
-export function invalidateEpisodes(showId?: string) {
+export function invalidateEpisodes(showId?: string, changedIds: readonly string[] = []) {
+  favoriteLookup.invalidate();
+  for (const id of changedIds) byId.delete(id);
   if (showId) {
     showCache.delete(showId);
   } else {
