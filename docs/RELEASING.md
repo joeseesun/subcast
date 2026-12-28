@@ -93,3 +93,9 @@ Keys and credentials (never in the repo or in prompts): updater key `~/.tauri/su
 - The DMG layout is written by Finder through AppleScript (create-dmg). The first run asks to let Terminal control Finder; if that was denied, allow it in System Settings › Privacy & Security › Automation, or the DMG comes out with the default white window.
 - In-app updates download the package from whichever of `subcast.qiaomu.ai/download/<version>/` and the GitHub release `v<version>` answers faster (`src-tauri/src/appupdate.rs`), so both must carry the updater files under the same names (`release.sh --publish` attaches them). The signature check is the same either way.
 - The release build serves the interface from `http://localhost:14327` (YouTube refuses `tauri://`), or the next free port up to 14346 when another program holds 14327 on IPv4 or IPv6 (the mobile build in the iOS Simulator did, and the desktop window showed its pages). All 20 origins are allowed in `capabilities/default.json`, and a test keeps that list and `UI_PORTS` in step; a port that isn't listed breaks every command. After installing a test build, look at the window before handing it over: if it looks wrong, run `lsof -nP -iTCP:14327 -sTCP:LISTEN` first.
+
+## 验证桌面更新源
+
+客户端并行检查配置中的更新源。每个请求限时 15 秒。一个源没有新版时仍等待其他源。下载时先完成 256 KiB 探测的源优先。下载中断、连续 30 秒无数据或签名错误时切换来源。两个源必须提供相同的签名包。
+
+在 macOS 上设置 `SUBCAST_PREVIOUS_APP`，指向旧版 SubCast.app 的绝对路径。运行 `cargo test --locked -p subcast --lib update_a_copy -- --ignored --nocapture`。测试用旧包版本查询线上清单，检查篡改拒绝，安装至临时副本，再核对版本和代码签名。测试不启动图形界面。另测实际重启。

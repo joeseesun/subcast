@@ -1,3 +1,7 @@
+// [INPUT]: 读取存储的应用配置和语言。
+// [OUTPUT]: 定义设置类型、默认值和迁移规则。
+// [POS]: 设置持久化与视图的共享契约。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { api, type CloudAsr, type Provider, type TtsRequest } from "./api";
 import { t, tk, type LangSetting } from "./i18n";
 
@@ -244,6 +248,10 @@ export interface Settings {
   translateShowNames: boolean;
   /** User-defined custom display names per show id. */
   showAliases?: Record<string, string>;
+  /** Subscription groups, in the order they are listed. Empty until the user creates one. */
+  showGroups?: string[];
+  /** Which group a show belongs to, by show id. A missing or unknown name means ungrouped. */
+  showGroupOf?: Record<string, string>;
   /** Download new versions in the background; they install on the next restart. */
   autoUpdate: boolean;
   /** The Discover banner for our own show was closed by the user. */
@@ -755,6 +763,8 @@ export function showAliasPatch(settings: Settings, showId: string, rawName: stri
   else delete next[showId];
   return { showAliases: next };
 }
+
+
 
 /** 0.2.6 removed several switches; carry what each one meant into what remains. Idempotent. */
 export function migrate(s: Settings): Settings {

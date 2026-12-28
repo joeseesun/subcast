@@ -1,4 +1,8 @@
-// In-app updates: the signed manifest is checked a little after launch and every few hours. With
+// [INPUT]: 读取桌面更新命令、进度和自动更新开关。
+// [OUTPUT]: 管理定时检查、后台下载和安装状态。
+// [POS]: 设置页、侧栏与更新通知共用的状态。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+// In-app updates: the manifest is checked a little after launch and every few hours. With
 // "autoUpdate" on (the default) a new version downloads quietly in the background, from whichever of our
 // server and the GitHub release is faster (appupdate.rs), is verified, and waits: an upgrade button appears
 // next to Settings, and one click installs it and restarts.
@@ -8,6 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, errorText } from "./api";
 import { useStore } from "../store";
 
+export const RELEASE_PAGE = "https://github.com/joeseesun/subcast/releases/latest";
 export const DOWNLOAD_PAGE = "https://subcast.qiaomu.ai/download/";
 
 /** "ready": downloaded and verified, installs on restart. */
@@ -81,6 +86,7 @@ export async function installUpdate() {
     useUpdate.setState({ phase: "installing" });
     await invoke("app_update_install");
   } catch (e) {
+    pending = false;
     useUpdate.setState({ phase: "error", error: errorText(e) });
   }
 }

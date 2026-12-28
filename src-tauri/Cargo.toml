@@ -39,6 +39,8 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+# 更新插件使用 reqwest 0.13，需单独启用本机 SOCKS 代理。
+reqwest = { version = "0.13", default-features = false, features = ["socks"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -58,3 +60,6 @@ gtk = { version = "0.18", features = ["v3_24"] }
 [target.'cfg(unix)'.dependencies]
 # The login shell, for the PATH new terminals use (clipath.rs).
 libc = "0.2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

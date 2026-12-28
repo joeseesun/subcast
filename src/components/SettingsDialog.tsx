@@ -1,3 +1,7 @@
+// [INPUT]: 读取设置、服务商、模型和更新状态。
+// [OUTPUT]: 保存设置并提供手动更新与下载入口。
+// [POS]: 桌面设置对话框。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { markProxyChangedSinceLaunch } from "../lib/youtube";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { sizeMb } from "../lib/format";
@@ -7,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Check, ChevronDown, Cloud, Cpu, ExternalLink, FolderOpen, Github, History, Loader2, MessageCircle, Mic, Play, RefreshCw, Terminal, Trash2, Volume2, Wrench, X, Captions, HardDrive, Info, Keyboard, SlidersHorizontal, Sparkles, GraduationCap, Languages, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { ASR_SERVICES, CLOUD_ASR_MAIN, type ThemeSetting } from "../lib/settings";
+import { withFetchedModels } from "../lib/modelList";
 import { stopSpeaking } from "../lib/tts";
 import logoUrl from "../assets/logo.png";
 import wechatQr from "../assets/about-wechat-qr.jpg";
@@ -33,7 +38,7 @@ import { DubSettings } from "./DubSettings";
 import { toggleLab, useLab } from "../lib/labs";
 import { SyncSettings } from "./SyncSettings";
 import { MobileAppCard } from "./MobileAppCard";
-import { DOWNLOAD_PAGE, checkForUpdate, hasUpdate, installUpdate, useUpdate } from "../lib/updater";
+import { DOWNLOAD_PAGE, RELEASE_PAGE, checkForUpdate, hasUpdate, installUpdate, useUpdate } from "../lib/updater";
 import { DefaultButton, KeyField, KeyRow, NO_AUTO } from "./KeyField";
 
 /** One DeepSeek key covers Q&A, translation, transcription and read-aloud; this switches them all over at once. */
@@ -96,7 +101,13 @@ function ProviderEditor({ p, onChange, onKeyChange }: { p: Provider; onChange: (
   useEffect(() => { setKey(""); setLive(null); setAdvanced(!p.needsKey); api.hasApiKey(p.id).then(setHasKey); }, [p.id]);
   const fetchModels = async () => {
     setFetching(true); setTesting(null); setTestOk(false);
-    try { if (key.trim()) await saveKey(); const ids = await api.listModels(p); setLive(ids); if (!ids.length) setTesting(t("这个服务没有返回模型列表，请手动填写")); }
+    try {
+      if (key.trim()) await saveKey();
+      const ids = await api.listModels(p);
+      setLive(ids);
+      if (!ids.length) setTesting(t("这个服务没有返回模型列表，请手动填写"));
+      else onChange(withFetchedModels(p, ids));
+    }
     catch (e) { setTesting(errorText(e)); } finally { setFetching(false); }
   };
   const maybeSyncKey = () => {
@@ -529,7 +540,7 @@ function UpdateStatus() {
     : phase === "available" ? <p className="small">{t("SubCast {version} 可以更新了", { version: version ?? "" })} <button type="button" className="link-btn" onClick={() => useStore.getState().openChangelog()}>{t("看看新版改了什么")}</button></p>
     : phase === "ready" ? <p className="small">{t("SubCast {version} 已下载好，重启即可完成更新", { version: version ?? "" })} <button type="button" className="link-btn" onClick={() => useStore.getState().openChangelog()}>{t("看看新版改了什么")}</button></p>
     : phase === "downloading" ? <p className="muted small">{progress == null ? t("正在下载新版本…") : t("正在下载新版本 {pct}%", { pct: Math.round(progress * 100) })}</p>
-    : phase === "error" ? <p className="error-text small">{t("检查更新失败：{error}", { error: error ?? "" })} <button className="link-btn" onClick={() => void openUrl(DOWNLOAD_PAGE)}>{t("去官网下载")}</button></p>
+    : phase === "error" ? <p className="error-text small">{t("检查更新失败：{error}", { error: error ?? "" })} <button className="link-btn" onClick={() => void openUrl(DOWNLOAD_PAGE)}>{t("去官网下载")}</button> <button className="link-btn" onClick={() => void openUrl(RELEASE_PAGE)}>GitHub Releases</button></p>
     : null;
   return (
     <>

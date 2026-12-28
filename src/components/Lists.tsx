@@ -1,3 +1,7 @@
+// [INPUT]: 读取单集缓存、收藏引用和同步修订号。
+// [OUTPUT]: 展示节目及收藏，保留缺失行并支持重试。
+// [POS]: 订阅、最近播放和收藏列表视图。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { playSoon } from "./Players";
 import { ask } from "../lib/confirm";
 import { create } from "zustand";
@@ -9,7 +13,7 @@ import { api, errorText, type Episode, type Show, type ShowHit } from "../lib/ap
 import { date, duration, monthLabel } from "../lib/format";
 import { PICKS, TOPICS, deepPickFor, isSubscribed, pickName, pickSub, sameFeed, showName, subscribedShow, subscriptionVisible, type Pick, type Topic } from "../lib/picks";
 import { isChineseUi, t, useLang } from "../lib/i18n";
-import { scheduleAutoSync } from "../lib/sync";
+import { scheduleAutoSync, useSyncState } from "../lib/sync";
 import { HOME_SHOW_FEED, showLinks } from "../lib/showLinks";
 import { AlsoOn, HomeShowBanner, YtButton, usePromo } from "./YtPromo";
 import { useShowName, useZh } from "../lib/zh";
@@ -26,6 +30,7 @@ import { isInProgress, isWatched, markShowAllWatched, markWatched, useEpisodeWat
 import { recordFeatureUsed } from "../lib/launchTips";
 import {
   getEpisodesCached,
+  getFavoriteEpisodes,
   getHomeEpisodes,
   getRecentEpisodes,
   getShowEpisodes,
@@ -35,6 +40,7 @@ import {
   setHomeEpisodes,
   setRecentEpisodes,
   setShowEpisodes,
+  type FavoriteResolution,
 } from "../lib/cache";
 
 function useScrollRestore(key: string, ready: boolean) {
@@ -260,6 +266,34 @@ function EpisodeList({ episodes, showShow, grouped = true, onRemove }: { episode
   );
 }
 
+function FavoritePlaceholder({ item, retrying, onRetry }: { item: Extract<FavoriteResolution, { status: "missing" | "error" }>; retrying: boolean; onRetry: () => void }) {
+  const missing = item.status === "missing";
+  return (
+    <div className="ep-item favorite-placeholder" aria-label={missing ? t("找不到这集的资料") : t("暂时无法加载这集")}>
+      <div className="ep-thumb square"><div className="cover-fallback"><BookOpen size={18} /></div></div>
+      <div className="ep-body-col">
+        <p className="ep-kicker"><span>{t("收藏")}</span></p>
+        <p className="ep-title2">{missing ? t("找不到这集的资料") : t("暂时无法加载这集")}</p>
+        <p className="ep-orig">{missing ? t("同步后可以重试") : t("收藏仍在，请稍后重试")}</p>
+      </div>
+      <button type="button" className="btn ghost sm favorite-retry" onClick={onRetry} disabled={retrying}>
+        {retrying ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />}
+        {t("重试")}
+      </button>
+    </div>
+  );
+}
+
+function FavoriteEpisodeList({ items, retrying, onRetry }: { items: FavoriteResolution[]; retrying: Set<string>; onRetry: (id: string) => void }) {
+  return (
+    <div className="ep-feed">
+      {items.map((item, index) => item.status === "ready"
+        ? <EpisodeRow key={`${item.favorite.id}:${index}`} ep={item.episode} showShow />
+        : <FavoritePlaceholder key={`${item.favorite.id}:${index}`} item={item} retrying={retrying.has(item.favorite.id)} onRetry={() => onRetry(item.favorite.id)} />)}
+    </div>
+  );
+}
+
 // ---- home ---------------------------------------------------------------------------------------
 
 function ContinueHero({ ep }: { ep: Episode }) {
@@ -364,6 +398,7 @@ function RecRow({ r, onAdd, adding, done }: { r: Recommendation; onAdd: () => vo
 
 export function LatestView() {
   const { shows, set, go, reloadShows, notify } = useStore(useShallow((s) => ({ shows: s.shows, set: s.set, go: s.go, reloadShows: s.reloadShows, notify: s.notify })));
+  const syncRevision = useSyncState((s) => s.revision);
   const favorites = useLibrary((s) => s.favorites);
   const savedIds = useOffline((s) => Object.keys(s.saved).join());
   const [eps, setEps] = useState<Episode[] | null>(() => getHomeEpisodes());
@@ -381,12 +416,12 @@ export function LatestView() {
     api.listEpisodes(undefined, 200).then((list) => { if (live) { setHomeEpisodes(list); setEps(list); } });
     api.recentEpisodes().then((list) => { if (live) { setRecentEpisodes(list); setRecent(list); } });
     return () => { live = false; };
-  }, [shows]);
+  }, [shows, syncRevision]);
   useEffect(() => {
     let live = true;
     void getEpisodesCached(favorites.slice(0, 30).map((f) => f.id)).then((r) => live && setFavEps(r));
     return () => { live = false; };
-  }, [favorites]);
+  }, [favorites, syncRevision]);
   useEffect(() => {
     let live = true;
     const ids = savedIds ? savedIds.split(",") : [];
@@ -482,23 +517,43 @@ export function LatestView() {
 export function RecentView() {
   const [tab, setTab] = useState<"recent" | "saved">(() => (useLibrary.getState().favorites.length && !useStore.getState().current ? "saved" : "recent"));
   const favorites = useLibrary((s) => s.favorites);
+  const shows = useStore((s) => s.shows);
+  const syncRevision = useSyncState((s) => s.revision);
   const queued = useLibrary((s) => s.queue.length);
   const [eps, setEps] = useState<Episode[] | null>(() => getRecentEpisodes());
-  const [saved, setSaved] = useState<Episode[] | null>(null);
+  const [saved, setSaved] = useState<FavoriteResolution[] | null>(null);
+  const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
   const pageRef = useScrollRestore(`recent:${tab}`, (tab === "recent" ? eps : saved) != null);
   useEffect(() => {
     let live = true;
     api.recentEpisodes().then((list) => { if (live) { setRecentEpisodes(list); setEps(list); } });
     return () => { live = false; };
-  }, []);
+  }, [shows, syncRevision]);
   useEffect(() => {
     let live = true;
-    void getEpisodesCached(favorites.map((f) => f.id)).then((r) => live && setSaved(r));
+    setSaved(null);
+    void getFavoriteEpisodes(favorites).then((r) => live && setSaved(r));
     return () => { live = false; };
-  }, [favorites]);
+  }, [favorites, shows, syncRevision]);
+  const retryFavorite = async (id: string) => {
+    if (retrying.has(id)) return;
+    const favorite = favorites.find((item) => item.id === id);
+    if (!favorite) return;
+    setRetrying((current) => new Set(current).add(id));
+    try {
+      const [next] = await getFavoriteEpisodes([favorite]);
+      setSaved((current) => current?.map((item) =>
+        item.favorite.id === id && item.favorite.at === favorite.at ? next : item
+      ) ?? current);
+    } finally {
+      setRetrying((current) => { const next = new Set(current); next.delete(id); return next; });
+    }
+  };
   const patches = useWatched((s) => s.patches);
   // "Play all" skips what's already finished.
-  const playable = (saved ?? []).filter((e) => !isWatched(e, patches[e.id]));
+  const playable = (saved ?? []).flatMap((item) =>
+    item.status === "ready" && !isWatched(item.episode, patches[item.episode.id]) ? [item.episode] : []
+  );
   return (
     <div className="page reading" ref={pageRef}>
       <div className="page-head">
@@ -516,7 +571,7 @@ export function RecentView() {
         ? <EpisodeList episodes={eps} showShow grouped={false} />
         : saved && !saved.length
           ? <EmptyState art={<TrayArt />} title={t("还没有收藏")} note={t("在单集页点书签按钮收藏，之后可以在这里按顺序连着听")} />
-          : <EpisodeList episodes={saved} showShow grouped={false} />}
+          : saved ? <FavoriteEpisodeList items={saved} retrying={retrying} onRetry={retryFavorite} /> : <SkeletonFeed />}
     </div>
   );
 }

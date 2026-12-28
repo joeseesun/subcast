@@ -1,7 +1,11 @@
+//! [INPUT]: 读取本地快照和远端同步数据。
+//! [OUTPUT]: 合并订阅、独立单集引用、进度与内容。
+//! [POS]: 控制跨设备同步的读取、合并与写回。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Cross-device synchronization over iCloud Drive and WebDAV (`subcast-sync.json` v2).
 //! Two-tier layout:
 //!   - `subcast-sync.json`: subscriptions (LWW + 90-day tombstones), episode progress/watched states,
-//!     app-level `favorites`/`notes`, and `contentIndex` (per-episode content hashes).
+//!     optional linked episodes, app-level `favorites`/`notes`, and `contentIndex` (per-episode content hashes).
 //!   - `episodes/<episode_id>.json`: incremental per-episode AI & reading blobs (summary, deep-read,
 //!     article, chat, chat-archive, highlights, notes-zh), fetched/uploaded only when hashes differ.
 use crate::{ai_sync, db, llm, net, ops, settings, CoreCtx, Show};
@@ -15,6 +19,9 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::sync::Mutex as AsyncMutex;
+
+mod linked_episodes;
+pub use linked_episodes::LinkedEpisode;
 
 pub const SYNC_FILE_NAME: &str = "subcast-sync.json";
 pub const SYNC_SCHEMA_VERSION: u32 = 2;
@@ -148,6 +155,8 @@ pub struct SyncSnapshot {
     pub subscriptions: Vec<SyncSubscription>,
     #[serde(default)]
     pub episodes: BTreeMap<String, SyncEpisodeState>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub linked_episodes: BTreeMap<String, LinkedEpisode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favorites: Option<SyncBlobEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -495,22 +504,26 @@ pub fn merge_snapshots(
         remote.map(|r| r.content_index.clone()).unwrap_or_default()
     };
 
-    SyncSnapshot {
+    let mut merged = SyncSnapshot {
         version: SYNC_SCHEMA_VERSION,
         updated_at: now_ms,
         device_id: local.device_id.clone(),
         subscriptions,
         episodes,
+        linked_episodes: BTreeMap::new(),
         favorites,
         notes,
         content_index,
-    }
+    };
+    merged.linked_episodes = linked_episodes::merge(local, remote, &merged);
+    merged
 }
 
 pub fn snapshots_content_equal(a: &SyncSnapshot, b: &SyncSnapshot) -> bool {
     if a.version != b.version
         || a.subscriptions.len() != b.subscriptions.len()
         || a.episodes.len() != b.episodes.len()
+        || a.linked_episodes != b.linked_episodes
         || a.favorites != b.favorites
         || a.notes != b.notes
         || a.content_index != b.content_index
@@ -1683,16 +1696,18 @@ fn build_local_snapshot(
         content_index.insert(ep_id.clone(), index_entry_for(bundle));
     }
 
-    let snap = SyncSnapshot {
+    let mut snap = SyncSnapshot {
         version: SYNC_SCHEMA_VERSION,
         updated_at: crate::now_ms(),
         device_id,
         subscriptions: subs,
         episodes,
+        linked_episodes: BTreeMap::new(),
         favorites,
         notes,
         content_index,
     };
+    snap.linked_episodes = linked_episodes::collect(&ctx.db.lock(), &snap)?;
     Ok((snap, bundles))
 }
 
@@ -1838,7 +1853,9 @@ async fn apply_merged_to_local(
         }
     }
 
-    let mut updated_episodes = 0usize;
+    // An older sync may have stored the progress ledger before the episode existed.
+    // Reapply even identical progress to newly restored rows and report each ID once.
+    let mut updated_episodes = linked_episodes::restore(&mut ctx.db.lock(), local, merged, sync_progress, sync_content)?;
     if sync_progress {
         let conn = ctx.db.lock();
         for (ep_id, st) in &merged.episodes {
@@ -1846,10 +1863,10 @@ async fn apply_merged_to_local(
                 Some(cur) => cur != st,
                 None => true,
             };
-            if differs
+            if (differs || updated_episodes.contains(ep_id))
                 && db::apply_sync_episode_raw(&conn, ep_id, st.progress, st.watched.as_deref(), st.updated_at).is_ok()
             {
-                updated_episodes += 1;
+                updated_episodes.insert(ep_id.clone());
             }
         }
     }
@@ -1871,7 +1888,7 @@ async fn apply_merged_to_local(
         }
     }
 
-    Ok((added_shows, removed_shows, updated_episodes, settings_changed, app_blobs_changed))
+    Ok((added_shows, removed_shows, updated_episodes.len(), settings_changed, app_blobs_changed))
 }
 
 async fn sync_episode_contents(
@@ -2264,6 +2281,9 @@ pub async fn sync_run(ctx: &CoreCtx, target: Option<&str>) -> Result<SyncReport>
 }
 
 #[cfg(test)]
+mod linked_episode_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::Episode;
@@ -2296,6 +2316,7 @@ mod tests {
                 sub("https://ex.com/resub.xml", now - 1000, None),
             ],
             episodes: BTreeMap::new(),
+            linked_episodes: BTreeMap::new(),
             favorites: None,
             notes: None,
             content_index: BTreeMap::new(),
@@ -2311,6 +2332,7 @@ mod tests {
                 sub("https://ex.com/resub.xml", now - 3000, Some(now - 3000)),
             ],
             episodes: BTreeMap::new(),
+            linked_episodes: BTreeMap::new(),
             favorites: None,
             notes: None,
             content_index: BTreeMap::new(),
@@ -2344,6 +2366,7 @@ mod tests {
                 sub("https://ex.com/new-del.xml", fresh, Some(fresh)),
             ],
             episodes: BTreeMap::new(),
+            linked_episodes: BTreeMap::new(),
             favorites: None,
             notes: None,
             content_index: BTreeMap::new(),
@@ -2368,10 +2391,12 @@ mod tests {
 
         let local = SyncSnapshot {
             version: 2, updated_at: now, device_id: "a".into(), subscriptions: vec![], episodes: ep_a,
+            linked_episodes: BTreeMap::new(),
             favorites: None, notes: None, content_index: BTreeMap::new(),
         };
         let remote = SyncSnapshot {
             version: 2, updated_at: now, device_id: "b".into(), subscriptions: vec![], episodes: ep_b,
+            linked_episodes: BTreeMap::new(),
             favorites: None, notes: None, content_index: BTreeMap::new(),
         };
         let merged = merge_snapshots(&local, Some(&remote), true, true, now);
@@ -2604,6 +2629,7 @@ mod tests {
             device_id: "dev-1".into(),
             subscriptions: vec![sub("https://ex.com/feed2.xml", 2000, None)],
             episodes: BTreeMap::new(),
+            linked_episodes: BTreeMap::new(),
             favorites: None,
             notes: None,
             content_index: BTreeMap::new(),

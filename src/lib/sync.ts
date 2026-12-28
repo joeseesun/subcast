@@ -1,15 +1,22 @@
+// [INPUT]: 读取同步报告和用户同步设置。
+// [OUTPUT]: 安排自动同步，通知视图刷新。
+// [POS]: 连接后端同步与前端缓存。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // Cross-device sync state & auto-sync scheduler for iCloud Drive and WebDAV.
 import { create } from "zustand";
-import { api, errorText, setBlobMutatedHook, type BackendSyncSummary, type SyncReport, type SyncStatus } from "./api";
+import { api, errorText, setBlobMutatedHook, type SyncReport, type SyncStatus } from "./api";
 import { invalidateEpisodes } from "./cache";
 import { setLang, setTranslateNames, t, tr } from "./i18n";
-import { loadFavorites } from "./library";
+import { loadFavorites, useLibrary } from "./library";
 import { loadSettings } from "./settings";
+import { syncViewChanges } from "./syncRevision";
 import { useStore } from "../store";
 
 interface SyncState {
   busy: "cloud" | "icloud" | "webdav" | "all" | null;
   status: SyncStatus | null;
+  /** Monotonic in-memory signal for views whose IDs may gain metadata during sync. */
+  revision: number;
   refreshStatus: (customDir?: string) => Promise<SyncStatus | null>;
   run: (target?: "cloud" | "icloud" | "webdav", opts?: { quiet?: boolean }) => Promise<SyncReport | null>;
 }
@@ -68,6 +75,7 @@ function summarizeReport(report: SyncReport): { text: string; hasError: boolean 
 export const useSyncState = create<SyncState>((set, get) => ({
   busy: null,
   status: null,
+  revision: 0,
   async refreshStatus(customDir?: string) {
     try {
       const dir = customDir ?? useStore.getState().settings.sync?.icloudDir;
@@ -91,13 +99,15 @@ export const useSyncState = create<SyncState>((set, get) => ({
         useStore.setState({ settings: fresh });
       }
       if (report.blobsChanged) {
-        void loadFavorites();
+        await loadFavorites();
       }
-      const anyEp = report.results.some((r: BackendSyncSummary) => r.updatedEpisodes > 0);
-      if (report.showsChanged || anyEp) {
-        invalidateEpisodes();
-        await useStore.getState().reloadShows();
+      const changes = syncViewChanges(report);
+      if (changes.episodes) {
+        invalidateEpisodes(undefined, useLibrary.getState().favorites.map((favorite) => favorite.id));
       }
+      // Restoring standalone rows may leave both the subscriptions and saved IDs unchanged.
+      if (changes.refresh) set((s) => ({ revision: s.revision + 1 }));
+      if (changes.episodes) await useStore.getState().reloadShows();
       await get().refreshStatus();
       if (!quiet) {
         const { text } = summarizeReport(report);

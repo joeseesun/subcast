@@ -1,3 +1,7 @@
+//! [INPUT]: 读取 SQLite 单集、进度与内容表。
+//! [OUTPUT]: 提供查询和事务写入，恢复时只插入缺失单集。
+//! [POS]: 核心库的持久化边界。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::model::*;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -734,6 +738,44 @@ pub fn prune_sync_sub_tombstones(conn: &Connection, cutoff_ms: i64) -> Result<us
         "DELETE FROM sync_subs WHERE deleted_at IS NOT NULL AND deleted_at < ?1",
         params![cutoff_ms],
     )?)
+}
+
+/// Standalone sources only. Avoid loading notes, transcripts and author blobs on every sync.
+pub(crate) fn list_linked_episodes(conn: &Connection) -> Result<Vec<Episode>> {
+    let mut st = conn.prepare(
+        "SELECT id, guid, title, published, duration, video_id, audio_url
+         FROM episodes WHERE show_id='single' AND guid NOT LIKE 'local:%'",
+    )?;
+    let rows = st.query_map([], |r| {
+        Ok(Episode {
+            id: r.get(0)?, guid: r.get(1)?, title: r.get(2)?, published: r.get(3)?,
+            duration: r.get(4)?, video_id: r.get(5)?, audio_url: r.get(6)?,
+            ..Default::default()
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Never replace an episode already opened locally, even if it arrived during sync.
+pub(crate) fn insert_missing_links(conn: &mut Connection, episodes: &[Episode]) -> Result<std::collections::BTreeSet<String>> {
+    let mut inserted = std::collections::BTreeSet::new();
+    if episodes.is_empty() {
+        return Ok(inserted);
+    }
+    let tx = conn.transaction()?;
+    {
+        let mut st = tx.prepare(
+            "INSERT INTO episodes(id,show_id,guid,title,published,duration,video_id,audio_url,link,cover)
+             VALUES(?1,'single',?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO NOTHING",
+        )?;
+        for e in episodes {
+            if st.execute(params![e.id, e.guid, e.title, e.published, e.duration, e.video_id, e.audio_url, e.link, e.cover])? > 0 {
+                inserted.insert(e.id.clone());
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(inserted)
 }
 
 /// Lists tracked episode progress/watched states, including legacy non-zero rows not yet in `sync_episodes`.

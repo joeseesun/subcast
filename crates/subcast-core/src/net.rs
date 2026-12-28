@@ -1,3 +1,7 @@
+//! [INPUT]: 读取应用代理、系统代理与绕过规则。
+//! [OUTPUT]: 提供 HTTP 客户端与显式代理地址。
+//! [POS]: 核心请求和桌面更新共用的代理逻辑。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! One HTTP client for the whole app, rebuilt when the proxy setting changes.
 //! With no proxy configured, the system proxy (macOS/Windows settings, or HTTP(S)_PROXY) is used.
 use anyhow::{anyhow, Result};
@@ -393,6 +397,11 @@ pub fn set_proxy(proxy: &str) -> Result<()> {
 
 pub fn proxy() -> String {
     CLIENT.read().own_raw.clone()
+}
+
+/// 更新插件另建 HTTP 客户端。显式代理沿用应用的协议和 DNS 规则。
+pub fn explicit_proxy_url() -> Option<String> {
+    normalize_proxy_url(&proxy(), "http").map(|url| for_reqwest(&url))
 }
 
 fn ensure_system_state(force: bool) -> (reqwest::Client, SystemProxyConfig) {

@@ -1,3 +1,7 @@
+// [INPUT]: 以简体中文界面文案为键。
+// [OUTPUT]: 提供英文界面词典。
+// [POS]: 由 i18n 按语言选择。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // English interface text, keyed by the Simplified Chinese source. Run `npm run i18n` to find missing entries.
 const dict: Record<string, string> = {
   "侧栏宽度": "Sidebar width",
@@ -521,6 +525,14 @@ const dict: Record<string, string> = {
   "正在下载新版本…": "Downloading the new version…",
   "正在下载新版本 {pct}%": "Downloading the new version {pct}%",
   "检查更新失败：{error}": "Couldn't check for updates: {error}",
+  "无法检查应用更新：{}": "Could not check for updates: {}",
+  "缺少更新源配置": "No update source configured",
+  "代理地址无效": "Invalid proxy address",
+  "更新版本已变化，请重新检查": "The update has changed. Check again.",
+  "{source} 签名校验失败：{e}": "Signature verification failed for {source}: {e}",
+  "{source} 下载失败：{e}": "Download from {source} failed: {e}",
+  "找不到缓存目录": "Cache directory not found",
+  "会话缓存目录不能是符号链接": "Session cache directory cannot be a symbolic link",
   "去官网下载": "Download from the website",
   "先填写 API Key": "Add an API key first",
   "用{name}识别需要它的 API Key，填好就能开始": "{name} needs its API key. Add it to start.",
@@ -639,6 +651,10 @@ const dict: Record<string, string> = {
   "为你推荐": "For you",
   "最近播放": "Recently played",
   "收藏": "Saved",
+  "找不到这集的资料": "Episode details aren't available",
+  "暂时无法加载这集": "This episode couldn't be loaded",
+  "同步后可以重试": "Try again after syncing",
+  "收藏仍在，请稍后重试": "Still saved. Try again in a moment",
   "全部播放（{n} 集）": "Play all ({n})",
   "清空待播（{n}）": "Clear queue ({n})",
   "还没有收藏": "Nothing saved yet",
@@ -1729,6 +1745,14 @@ const dict: Record<string, string> = {
   "恢复原名": "Reset name",
   "重命名": "Rename",
   "重命名…": "Rename…",
+  "新建分组": "New group",
+  "分组名称": "Group name",
+  "重命名分组": "Rename group",
+  "删除分组": "Delete group",
+  "删除分组「{name}」？": "Delete group “{name}”?",
+  "里面的订阅会回到未分组，不会被取消订阅。": "Its subscriptions go back to ungrouped. Nothing is unsubscribed.",
+  "移动到分组": "Move to group",
+  "未分组": "Ungrouped",
   "侧栏和订阅列表保留原名，如 Lenny's Podcast。自己改过的名字不受影响。": "The sidebar and subscription list keep original names, like Lenny's Podcast. Names you changed yourself stay as they are.",
   "外文节目名不翻译": "Keep foreign show names untranslated",
   "这期节目最重要的观点是什么？": "What's the key idea of this episode?",

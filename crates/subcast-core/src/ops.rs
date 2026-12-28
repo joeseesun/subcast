@@ -1,3 +1,7 @@
+//! [INPUT]: 依赖 CoreCtx、订阅源、数据库和媒体工具。
+//! [OUTPUT]: 提供订阅、单集、字幕和媒体操作。
+//! [POS]: 桌面和 CLI 共用的业务入口。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Headless application operations shared by the Tauri desktop shell and the `subcast` CLI.
 use crate::ctx::{apply_remote_config, apply_runtime_settings, CoreCtx, ProgressEvent, ProgressSink};
 use crate::{
@@ -513,8 +517,8 @@ pub async fn load_more_episodes(ctx: &CoreCtx, show_id: &str, count: usize) -> R
     let existing = db::list_episodes(&ctx.db.lock(), Some(show_id), 2000)?;
     let known: std::collections::HashSet<String> = existing.iter().filter_map(|e| e.video_id.clone()).collect();
     let step = count.clamp(15, 100);
-    let start = existing.len().saturating_sub(5).max(1);
-    let end = existing.len() + step;
+    // 只有含视频 ID 的单集占用播放列表位置。
+    let (start, end) = history_window(known.len(), step);
     let mut fetched: Option<(Vec<asr::FlatVideo>, bool)> = None;
     let mut last_err = None;
     for target in &targets {
@@ -3768,6 +3772,13 @@ pub fn search_library(
     Ok(out)
 }
 
+/// Atom 首次订阅通常只有 15 条。首轮从头读，并为新节目留出完整一页。
+/// 后续保留 5 条重叠，按视频 ID 去重。
+fn history_window(known: usize, step: usize) -> (usize, usize) {
+    let start = if known <= 15 { 1 } else { known - 4 };
+    (start, known.saturating_add(step.max(1)))
+}
+
 #[cfg(test)]
 mod library_search_tests {
     use super::*;
@@ -3799,6 +3810,15 @@ mod library_search_tests {
         assert!(hits.len() >= 2, "expected hits across shows: {}", hits.len());
         assert!(hits.iter().any(|h| h.episode.id == "e1"));
         assert!(hits.iter().any(|h| h.episode.id == "e2"));
+    }
+
+    #[test]
+    fn history_window_rereads_the_head_a_fresh_subscription_only_has() {
+        assert_eq!(history_window(0, 50), (1, 50));
+        assert_eq!(history_window(15, 15), (1, 30));
+        assert_eq!(history_window(15, 50), (1, 65));
+        assert_eq!(history_window(60, 50), (56, 110));
+        assert_eq!(history_window(3, 15), (1, 18));
     }
 
     #[tokio::test]

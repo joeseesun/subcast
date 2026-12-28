@@ -1,3 +1,7 @@
+//! [INPUT]: 读取节目地址、订阅源和单集元数据。
+//! [OUTPUT]: 解析订阅和单集，提取小宇宙媒体地址。
+//! [POS]: 订阅导入与独立单集同步共用的解析器。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Turning whatever the user pastes into a subscription, and reading feeds.
 //! Every source ends up as RSS/Atom except 小宇宙, whose show page is merged with Apple Podcasts when available.
 use crate::model::*;
@@ -90,7 +94,7 @@ pub fn extract_xyz_pid(s: &str) -> Option<String> {
     None
 }
 
-fn unwrap_xyz_audio(url: &str) -> String {
+pub(crate) fn unwrap_xyz_audio(url: &str) -> String {
     if url.contains("dts-api.xiaoyuzhoufm.com/") {
         if let Some((_, rest)) = url.split_once("/media.xyzcdn.net/") {
             if !rest.is_empty() {
