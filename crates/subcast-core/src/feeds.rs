@@ -90,7 +90,7 @@ pub fn extract_xyz_pid(s: &str) -> Option<String> {
     None
 }
 
-fn unwrap_xyz_audio(url: &str) -> String {
+pub(crate) fn unwrap_xyz_audio(url: &str) -> String {
     if url.contains("dts-api.xiaoyuzhoufm.com/") {
         if let Some((_, rest)) = url.split_once("/media.xyzcdn.net/") {
             if !rest.is_empty() {
