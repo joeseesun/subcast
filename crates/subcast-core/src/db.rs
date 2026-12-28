@@ -1,3 +1,7 @@
+//! [INPUT]: 读取 SQLite 单集、进度与内容表。
+//! [OUTPUT]: 提供查询和事务写入，恢复时只插入缺失单集。
+//! [POS]: 核心库的持久化边界。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::model::*;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};

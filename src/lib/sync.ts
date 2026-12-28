@@ -1,3 +1,7 @@
+// [INPUT]: 读取同步报告和用户同步设置。
+// [OUTPUT]: 安排自动同步，通知视图刷新。
+// [POS]: 连接后端同步与前端缓存。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // Cross-device sync state & auto-sync scheduler for iCloud Drive and WebDAV.
 import { create } from "zustand";
 import { api, errorText, setBlobMutatedHook, type SyncReport, type SyncStatus } from "./api";

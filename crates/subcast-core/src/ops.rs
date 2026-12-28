@@ -1,3 +1,7 @@
+//! [INPUT]: 依赖 CoreCtx、订阅源、数据库和媒体工具。
+//! [OUTPUT]: 提供订阅、单集、字幕和媒体操作。
+//! [POS]: 桌面和 CLI 共用的业务入口。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Headless application operations shared by the Tauri desktop shell and the `subcast` CLI.
 use crate::ctx::{apply_remote_config, apply_runtime_settings, CoreCtx, ProgressEvent, ProgressSink};
 use crate::{
@@ -513,9 +517,7 @@ pub async fn load_more_episodes(ctx: &CoreCtx, show_id: &str, count: usize) -> R
     let existing = db::list_episodes(&ctx.db.lock(), Some(show_id), 2000)?;
     let known: std::collections::HashSet<String> = existing.iter().filter_map(|e| e.video_id.clone()).collect();
     let step = count.clamp(15, 100);
-    // The window is measured in the playlist, not in the database. A channel subscribed from its Atom
-    // feed only has the newest ~15 entries stored, so starting at `existing.len()` would skip every
-    // older upload and report the history as loaded. Re-reading the head is cheap: known ids are dropped.
+    // 只有含视频 ID 的单集占用播放列表位置。
     let (start, end) = history_window(known.len(), step);
     let mut fetched: Option<(Vec<asr::FlatVideo>, bool)> = None;
     let mut last_err = None;
@@ -3770,20 +3772,11 @@ pub fn search_library(
     Ok(out)
 }
 
-/// Where the next "load earlier episodes" page sits in a YouTube playlist (1-based, inclusive).
-///
-/// `known` is how many videos of this channel are already stored, `step` how many to ask for. The first
-/// page always re-reads the head: the Atom feed a subscription starts from only carries the newest ~15,
-/// so a window that began at `known` would jump past the years in between and never come back to them.
-/// Later pages start a few entries before the last one already seen, so a gap or a reordered upload
-/// between two clicks is still caught.
+/// Atom 首次订阅通常只有 15 条。首轮从头读，并为新节目留出完整一页。
+/// 后续保留 5 条重叠，按视频 ID 去重。
 fn history_window(known: usize, step: usize) -> (usize, usize) {
-    let step = step.max(1);
-    if known == 0 {
-        return (1, step);
-    }
-    let start = known.saturating_sub(4).max(1);
-    (start, start + step - 1)
+    let start = if known <= 15 { 1 } else { known - 4 };
+    (start, known.saturating_add(step.max(1)))
 }
 
 #[cfg(test)]
@@ -3821,13 +3814,11 @@ mod library_search_tests {
 
     #[test]
     fn history_window_rereads_the_head_a_fresh_subscription_only_has() {
-        // A channel subscribed from its Atom feed stores ~15 episodes. Starting the playlist window
-        // there used to skip entries 16 onward, so everything before the current year stayed missing.
         assert_eq!(history_window(0, 50), (1, 50));
-        assert_eq!(history_window(15, 50), (11, 60));
-        // Once the stored count passes one page, the next click continues from just before it.
-        assert_eq!(history_window(60, 50), (56, 105));
-        assert_eq!(history_window(3, 15), (1, 15));
+        assert_eq!(history_window(15, 15), (1, 30));
+        assert_eq!(history_window(15, 50), (1, 65));
+        assert_eq!(history_window(60, 50), (56, 110));
+        assert_eq!(history_window(3, 15), (1, 18));
     }
 
     #[tokio::test]

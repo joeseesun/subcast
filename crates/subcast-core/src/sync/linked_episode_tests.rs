@@ -1,3 +1,7 @@
+//! [INPUT]: 使用内存数据库与同步快照。
+//! [OUTPUT]: 验证独立单集恢复和来源校验。
+//! [POS]: 同步模块的回归测试。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
 use crate::{Episode, short_hash};
 

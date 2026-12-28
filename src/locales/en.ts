@@ -1,3 +1,7 @@
+// [INPUT]: 以简体中文界面文案为键。
+// [OUTPUT]: 提供英文界面词典。
+// [POS]: 由 i18n 按语言选择。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // English interface text, keyed by the Simplified Chinese source. Run `npm run i18n` to find missing entries.
 const dict: Record<string, string> = {
   "侧栏宽度": "Sidebar width",
@@ -521,6 +525,14 @@ const dict: Record<string, string> = {
   "正在下载新版本…": "Downloading the new version…",
   "正在下载新版本 {pct}%": "Downloading the new version {pct}%",
   "检查更新失败：{error}": "Couldn't check for updates: {error}",
+  "无法检查应用更新：{}": "Could not check for updates: {}",
+  "缺少更新源配置": "No update source configured",
+  "代理地址无效": "Invalid proxy address",
+  "更新版本已变化，请重新检查": "The update has changed. Check again.",
+  "{source} 签名校验失败：{e}": "Signature verification failed for {source}: {e}",
+  "{source} 下载失败：{e}": "Download from {source} failed: {e}",
+  "找不到缓存目录": "Cache directory not found",
+  "会话缓存目录不能是符号链接": "Session cache directory cannot be a symbolic link",
   "去官网下载": "Download from the website",
   "先填写 API Key": "Add an API key first",
   "用{name}识别需要它的 API Key，填好就能开始": "{name} needs its API key. Add it to start.",

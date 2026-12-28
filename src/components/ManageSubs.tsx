@@ -1,3 +1,7 @@
+// [INPUT]: 读取订阅、别名和分组设置。
+// [OUTPUT]: 筛选订阅，保存分组并批量取消订阅。
+// [POS]: 订阅管理界面，与侧栏共用排序逻辑。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // 管理订阅: every followed show and channel in one list, with a filter, a type switch and checkboxes, so
 // someone following hundreds of channels can unsubscribe from many at once. Unsubscribing keeps generated
 // subtitles, 精读 and progress, the same as the single unsubscribe on a show page.

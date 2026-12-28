@@ -1,3 +1,7 @@
+// [INPUT]: 读取订阅、播放状态与界面设置。
+// [OUTPUT]: 渲染侧栏、导航与窗口控制。
+// [POS]: 将 showOrder 的分组映射为导航项。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, CircleArrowUp, Clock, Compass, GripVertical, Inbox, Library, Link2, ListChecks, ListMusic, Loader2, PanelLeftClose, PanelLeftOpen, Pause, Pin, PinOff, Play, Plus, RotateCcw, RotateCw, Search, Settings as Cog, Sparkles, X } from "lucide-react";
@@ -114,7 +118,7 @@ export function Sidebar() {
           const rows = g.shows.filter((s) => visible.has(s.id));
           if (g.name && !rows.length) return null;
           return (
-            <div key={g.name ?? "ungrouped"} className="show-group">
+            <div key={g.name ?? ""} className="show-group">
               {g.name && rows.length > 0 && <p className="show-group-label">{g.name}</p>}
               {rows.map((s) => {
                 const unread = s.newCount ?? s.unplayed;

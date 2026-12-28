@@ -1,3 +1,7 @@
+// [INPUT]: 以简体中文界面文案为键。
+// [OUTPUT]: 提供繁体中文界面词典。
+// [POS]: 由 i18n 按语言选择。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // 繁體中文 interface text, keyed by the Simplified Chinese source. Generated with OpenCC (cn → twp) and hand-checked.
 const dict: Record<string, string> = {
   "侧栏宽度": "側欄寬度",
@@ -581,6 +585,14 @@ const dict: Record<string, string> = {
   "正在下载新版本…": "正在下載新版本…",
   "正在下载新版本 {pct}%": "正在下載新版本 {pct}%",
   "检查更新失败：{error}": "檢查更新失敗：{error}",
+  "无法检查应用更新：{}": "無法檢查應用程式更新：{}",
+  "缺少更新源配置": "尚未設定更新來源",
+  "代理地址无效": "代理伺服器位址無效",
+  "更新版本已变化，请重新检查": "更新版本已變更，請重新檢查",
+  "{source} 签名校验失败：{e}": "{source} 簽章驗證失敗：{e}",
+  "{source} 下载失败：{e}": "{source} 下載失敗：{e}",
+  "找不到缓存目录": "找不到快取目錄",
+  "会话缓存目录不能是符号链接": "工作階段快取目錄不能是符號連結",
   "去官网下载": "去官網下載",
   "先填写 API Key": "先填寫 API Key",
   "用{name}识别需要它的 API Key，填好就能开始": "用{name}辨識需要它的 API Key，填好就能開始",

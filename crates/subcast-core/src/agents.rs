@@ -1,3 +1,7 @@
+//! [INPUT]: 读取本机 CLI 能力与代理设置。
+//! [OUTPUT]: 向模型调用层提供隔离的文本会话。
+//! [POS]: 负责本机 AI 子进程、会话回收和并发限制。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Local AI agents the listener already has (their own subscription, no API key), kept running between requests:
 //!
 //! - Claude Code: `claude -p --input-format stream-json --output-format stream-json` (its own long-lived mode).
@@ -1084,7 +1088,9 @@ fn agy_own_data_dir() -> bool { cfg!(target_os = "macos") }
 /// small (a session is a few hundred KB). Only `conversations/` and `brain/` of SubCast's own folder are touched.
 fn prune_agy_sessions(root: &Path, older_than: Duration) {
     let Some(cutoff) = std::time::SystemTime::now().checked_sub(older_than) else { return };
+    if root.is_symlink() { return; }
     for sub in ["conversations", "brain"] {
+        if root.join(sub).is_symlink() { continue; }
         let Ok(entries) = std::fs::read_dir(root.join(sub)) else { continue };
         for e in entries.flatten() {
             if !e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) { continue; }
@@ -1136,9 +1142,10 @@ fn acp_args(kind: Kind) -> &'static [&'static str] {
 /// is in auth.json, not the database, so it still applies. Versions without OPENCODE_DB ignore it.
 /// (`:memory:` doesn't do: OpenCode then loses the turn it just wrote and compacts the session over and over.)
 fn opencode_db() -> Result<PathBuf> {
-    let dir = std::env::temp_dir().join("subcast-agent-data").join("opencode");
+    let dir = dirs::cache_dir().ok_or_else(|| anyhow!("找不到缓存目录"))?.join("ai.qiaomu.subcast").join("opencode");
     std::fs::create_dir_all(&dir)?;
-    // Left by a process that wasn't closed (SubCast quit or crashed).
+    if dir.is_symlink() { return Err(anyhow!("会话缓存目录不能是符号链接")); }
+    // 只回收 SubCast 生成的会话数据库。
     prune_old_files(&dir, Duration::from_secs(24 * 3600));
     Ok(dir.join(format!("{}.db", uuid::Uuid::new_v4())))
 }
@@ -1147,7 +1154,11 @@ fn prune_old_files(dir: &Path, older_than: Duration) {
     let Some(cutoff) = std::time::SystemTime::now().checked_sub(older_than) else { return };
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
-        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) { let _ = std::fs::remove_file(e.path()); }
+        let name = e.file_name();
+        let Some((id, "db" | "db-shm" | "db-wal")) = name.to_str().and_then(|n| n.split_once('.')) else { continue };
+        if uuid::Uuid::parse_str(id).is_ok() && e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < cutoff) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
 }
 

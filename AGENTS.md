@@ -11,3 +11,9 @@ Read before changing or shipping anything here.
 - **WebView traps**: no `window.confirm/alert/prompt` (use `ask()` from `src/lib/confirm.ts`); select store slices with `useShallow`, never subscribe to the whole store; never define components inside components.
 - **Secrets**: never in the repo, logs or prompts (updater key, Apple credentials, server tokens).
 - **Design**: no vertical side-stripe accents (border-left bars); prefer custom styled UI components (`<Tooltip>` from `src/components/Tooltip.tsx`, styled Popovers/Modals) over native browser `title` tooltips or OS-native chrome; reply to the owner in Chinese.
+
+## 桌面与同步
+
+- [桌面更新](src-tauri/src/AGENTS.md)独立检查官网和 GitHub，安装前强制验签。
+- [订阅与收藏](src/lib/AGENTS.md)由 [React 视图](src/components/AGENTS.md)调用。
+- [核心库](crates/subcast-core/src/AGENTS.md)负责持久化和[独立单集同步](crates/subcast-core/src/sync/AGENTS.md)。

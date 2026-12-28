@@ -1,3 +1,7 @@
+// [INPUT]: 读取存储的应用配置和语言。
+// [OUTPUT]: 定义设置类型、默认值和迁移规则。
+// [POS]: 设置持久化与视图的共享契约。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { api, type CloudAsr, type Provider, type TtsRequest } from "./api";
 import { t, tk, type LangSetting } from "./i18n";
 

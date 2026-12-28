@@ -1,3 +1,7 @@
+// [INPUT]: 读取收藏引用和单集查询函数。
+// [OUTPUT]: 按原顺序返回可用、缺失或错误状态。
+// [POS]: 收藏查询去重与并发失效控制。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import type { Episode } from "./api.ts";
 
 /** A favorite reference is intentionally smaller than an Episode: it can survive a sync without metadata. */

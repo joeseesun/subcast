@@ -1,3 +1,7 @@
+// [INPUT]: 调用 modelList 的纯函数。
+// [OUTPUT]: 验证输入边界和返回顺序。
+// [POS]: Node 回归测试。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // Run: node src/lib/modelList.test.ts (Node 22.6+ runs TypeScript directly).
 import { test } from "node:test";
 import assert from "node:assert/strict";

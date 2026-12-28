@@ -1,3 +1,7 @@
+//! [INPUT]: 读取收藏、进度和公开单集标识。
+//! [OUTPUT]: 校验来源并重建缺失单集。
+//! [POS]: 同步快照的可选字段，排除本地路径。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! An ID alone cannot open a standalone episode on a device with no subscription.
 //! Only carry the public source identity and list metadata. Rebuild URLs locally.
 use super::{SyncBlobEntry, SyncEpisodeState, SyncSnapshot};

@@ -1,3 +1,7 @@
+//! [INPUT]: 读取字幕、模型设置与单集上下文。
+//! [OUTPUT]: 输出翻译、导读、问答和收听画像。
+//! [POS]: CLI 与 MCP 使用的 AI 任务，按批次写回数据库。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Subtitle translation, episode context/glossary extraction, Chinese guide generation,
 //! timestamped Q&A, and listening portrait generation — mirrored from `src/lib/ai.ts`,
 //! `src/lib/jobs.ts`, and `src/components/StatsView.tsx`.
@@ -507,6 +511,11 @@ where
     stream::iter(wave).map(run).buffered(concurrency).collect().await
 }
 
+fn split_retry(mut ids: Vec<usize>) -> [Batch; 2] {
+    let tail = ids.split_off(ids.len() / 2);
+    [Batch { ids }, Batch { ids: tail }]
+}
+
 async fn run_translate_batch(
     ctx: &CoreCtx,
     engine: &str,
@@ -633,10 +642,7 @@ pub async fn translate_episode(
     let concurrency = if engine == "llm" { translate_concurrency(resolved.as_ref()) } else { 1 };
 
     while !queue.is_empty() {
-        // The whole wave is sent together; `buffered` keeps the results in queue order. The batches of a
-        // wave are exactly the ones the old loop would translate next, so a failure never reaches a batch
-        // the serial loop would not have reached, and a batch that fails is split back onto the front in
-        // the same order as before.
+        // 同一轮可并发请求，结果按原始顺序写回。
         let wave: Vec<Batch> = queue.drain(..concurrency.min(queue.len())).collect();
         let outcomes = run_wave(concurrency, wave, |b| {
             run_translate_batch(ctx, engine, resolved.as_ref(), &t.segments, b, &ep, ep_ctx.as_ref(), target, polish, sink)
@@ -672,9 +678,7 @@ pub async fn translate_episode(
                     return Err(err);
                 }
                 BatchOutcome::Split { ids } => {
-                    let mid = ids.len() / 2;
-                    splits.push(Batch { ids: ids[mid..].to_vec() });
-                    splits.push(Batch { ids: ids[..mid].to_vec() });
+                    splits.extend(split_retry(ids));
                 }
             }
             done_batches += 1;
@@ -685,11 +689,8 @@ pub async fn translate_episode(
                 progress: Some((done_batches as f64 / total_batches.max(1) as f64).min(1.0)),
             });
         }
-        // Halves of a failed batch go back to the very front, the later half first so the earlier half is
-        // translated next — the same order the old loop produced with two inserts at position 0.
-        for split in splits.into_iter().rev() {
-            queue.insert(0, split);
-        }
+        // 在下一轮之前按原顺序插回队首。
+        queue.splice(0..0, splits);
     }
 
     db::set_blob(&ctx.db.lock(), episode_id, "zh", &serde_json::to_string(&items)?)?;
@@ -1006,6 +1007,13 @@ pub fn episode_needs_translation(t: &Transcript) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_retries_keep_cue_order() {
+        let [left, right] = split_retry(vec![1, 2, 3, 4, 5]);
+        assert_eq!(left.ids, [1, 2]);
+        assert_eq!(right.ids, [3, 4, 5]);
+    }
 
     fn provider(group: &str, protocol: &str) -> ResolvedProvider {
         ResolvedProvider {

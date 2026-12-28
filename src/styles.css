@@ -1,3 +1,8 @@
+/* [INPUT]: 读取主题变量和组件类名。
+ * [OUTPUT]: 提供应用布局、订阅分组与收藏占位样式。
+ * [POS]: 桌面界面共享样式表。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 :root {
   --bg: #f7f6f3;
   --panel: #ffffff;

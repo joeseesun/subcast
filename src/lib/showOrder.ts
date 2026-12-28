@@ -1,3 +1,7 @@
+// [INPUT]: 读取订阅名称、别名与分组设置。
+// [OUTPUT]: 输出分组顺序和成员变更。
+// [POS]: 侧栏与订阅管理共用的纯函数。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 /** The name a subscription list sorts by: the user's custom name when it is not blank, else the original title. */
 export function showSortName(title: string, alias?: string): string {
   const custom = alias?.trim();
@@ -74,4 +78,3 @@ export function assignGroup(groups: string[], showGroups: Record<string, string>
   else delete next[showId];
   return next;
 }
-

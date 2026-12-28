@@ -1,3 +1,7 @@
+// [INPUT]: 读取单集缓存、收藏引用和同步修订号。
+// [OUTPUT]: 展示节目及收藏，保留缺失行并支持重试。
+// [POS]: 订阅、最近播放和收藏列表视图。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { playSoon } from "./Players";
 import { ask } from "../lib/confirm";
 import { create } from "zustand";

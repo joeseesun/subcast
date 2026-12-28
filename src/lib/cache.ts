@@ -1,3 +1,7 @@
+// [INPUT]: 读取 API 返回的单集和收藏引用。
+// [OUTPUT]: 缓存单集，按同步结果使缓存失效。
+// [POS]: 列表与播放视图共享的内存缓存。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // Lightweight in-memory SWR cache and scroll restoration across page switches.
 import { api, type Episode } from "./api";
 import { createFavoriteLookup } from "./favoriteEpisodes";

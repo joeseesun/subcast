@@ -1,3 +1,7 @@
+//! [INPUT]: 读取本地快照和远端同步数据。
+//! [OUTPUT]: 合并订阅、独立单集引用、进度与内容。
+//! [POS]: 控制跨设备同步的读取、合并与写回。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Cross-device synchronization over iCloud Drive and WebDAV (`subcast-sync.json` v2).
 //! Two-tier layout:
 //!   - `subcast-sync.json`: subscriptions (LWW + 90-day tombstones), episode progress/watched states,

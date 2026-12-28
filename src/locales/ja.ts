@@ -1,3 +1,7 @@
+// [INPUT]: 以简体中文界面文案为键。
+// [OUTPUT]: 提供日文界面词典。
+// [POS]: 由 i18n 按语言选择。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
 // Japanese interface text, keyed by the Simplified Chinese source. Run `npm run i18n` to find missing entries.
 const dict: Record<string, string> = {
   "侧栏宽度": "サイドバーの幅",
@@ -521,6 +525,14 @@ const dict: Record<string, string> = {
   "正在下载新版本…": "新しいバージョンをダウンロード中…",
   "正在下载新版本 {pct}%": "新しいバージョンをダウンロード中 {pct}%",
   "检查更新失败：{error}": "アップデートを確認できませんでした：{error}",
+  "无法检查应用更新：{}": "アップデートを確認できませんでした：{}",
+  "缺少更新源配置": "更新元が設定されていません",
+  "代理地址无效": "プロキシのアドレスが無効です",
+  "更新版本已变化，请重新检查": "更新内容が変わりました。もう一度確認してください。",
+  "{source} 签名校验失败：{e}": "{source} の署名検証に失敗しました：{e}",
+  "{source} 下载失败：{e}": "{source} からのダウンロードに失敗しました：{e}",
+  "找不到缓存目录": "キャッシュフォルダが見つかりません",
+  "会话缓存目录不能是符号链接": "セッションキャッシュにシンボリックリンクは使えません",
   "去官网下载": "公式サイトからダウンロード",
   "先填写 API Key": "先に API キーを入力",
   "用{name}识别需要它的 API Key，填好就能开始": "{name} で認識するには API キーが必要です。入力すればすぐ始められます",
