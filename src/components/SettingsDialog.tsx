@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Check, ChevronDown, Cloud, Cpu, ExternalLink, FolderOpen, Github, History, Loader2, MessageCircle, Mic, Play, RefreshCw, Terminal, Trash2, Volume2, Wrench, X, Captions, HardDrive, Info, Keyboard, SlidersHorizontal, Sparkles, GraduationCap, Languages, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { ASR_SERVICES, CLOUD_ASR_MAIN, type ThemeSetting } from "../lib/settings";
+import { withFetchedModels } from "../lib/modelList";
 import { stopSpeaking } from "../lib/tts";
 import logoUrl from "../assets/logo.png";
 import wechatQr from "../assets/about-wechat-qr.jpg";
@@ -96,7 +97,13 @@ function ProviderEditor({ p, onChange, onKeyChange }: { p: Provider; onChange: (
   useEffect(() => { setKey(""); setLive(null); setAdvanced(!p.needsKey); api.hasApiKey(p.id).then(setHasKey); }, [p.id]);
   const fetchModels = async () => {
     setFetching(true); setTesting(null); setTestOk(false);
-    try { if (key.trim()) await saveKey(); const ids = await api.listModels(p); setLive(ids); if (!ids.length) setTesting(t("这个服务没有返回模型列表，请手动填写")); }
+    try {
+      if (key.trim()) await saveKey();
+      const ids = await api.listModels(p);
+      setLive(ids);
+      if (!ids.length) setTesting(t("这个服务没有返回模型列表，请手动填写"));
+      else onChange(withFetchedModels(p, ids));
+    }
     catch (e) { setTesting(errorText(e)); } finally { setFetching(false); }
   };
   const maybeSyncKey = () => {
