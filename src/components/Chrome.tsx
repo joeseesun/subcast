@@ -18,6 +18,7 @@ import { useNotes } from "../lib/notes";
 import { SleepTimerPopover } from "./SleepTimerPopover";
 import { Tooltip } from "./Tooltip";
 import logoUrl from "../assets/logo.png";
+import { groupShows } from "../lib/showOrder";
 import { showIcon } from "./Lists";
 import { EqBars, SearchArt, useKonami, useTaps } from "./Illustrations";
 import { recordFeatureUsed } from "../lib/launchTips";
@@ -26,13 +27,15 @@ import { LoadingIcon, playSoon, pressPlay } from "./Players";
 import { useVideoDock } from "./VideoDock";
 
 export function Sidebar() {
-  const { shows, view, go, set, showAliases, current, playing, loadingSince, justSubscribedId } = useStore(
+  const { shows, view, go, set, showAliases, showGroups, showGroupOf, current, playing, loadingSince, justSubscribedId } = useStore(
     useShallow((s) => ({
       shows: s.shows,
       view: s.view,
       go: s.go,
       set: s.set,
       showAliases: s.settings.showAliases,
+      showGroups: s.settings.showGroups,
+      showGroupOf: s.settings.showGroupOf,
       current: s.current,
       playing: s.playing,
       loadingSince: s.loadingSince,
@@ -57,9 +60,12 @@ export function Sidebar() {
   // Folding applies to the full sidebar only: the icon rail has no headers to unfold it from.
   const showSubs = rail || subsOpen;
   const showCuratedList = rail || curatedOpen;
-  // A long list shows its first SUBS_SHORT, plus the open show wherever it sits.
-  const long = !rail && shows.length > SUBS_LONG;
-  const listed = long && !subsAll ? shows.filter((s, i) => i < SUBS_SHORT || is({ kind: "show", id: s.id })) : shows;
+  // The library orders by the original title. A custom name takes that place, and groups keep the user's order;
+  // shows with no group stay in the first section. A long list shows its first SUBS_SHORT, plus the open show.
+  const sections = useMemo(() => groupShows(shows, showGroupOf, showGroups ?? [], showAliases), [shows, showGroupOf, showGroups, showAliases]);
+  const ordered = sections.flatMap((g) => g.shows);
+  const long = !rail && ordered.length > SUBS_LONG;
+  const visible = new Set((long && !subsAll ? ordered.filter((s, i) => i < SUBS_SHORT || is({ kind: "show", id: s.id })) : ordered).map((s) => s.id));
   const unplayedAll = shows.reduce((n, s) => n + (s.newCount ?? s.unplayed), 0);
   const notesCount = useNotes((s) => s.items.length);
   const inLibrary = isLibraryView(view.kind);
@@ -104,21 +110,30 @@ export function Sidebar() {
         </span>
       </div>
       <div className="show-list">
-        {showSubs && listed.map((s) => {
-          const unread = s.newCount ?? s.unplayed;
-          const label = showAliases?.[s.id]?.trim() || (rail ? showName(s.title) : s.title);
+        {showSubs && sections.map((g) => {
+          const rows = g.shows.filter((s) => visible.has(s.id));
+          if (g.name && !rows.length) return null;
           return (
-            <Tooltip key={s.id} label={label} disabled={!rail}>
-              <button className={`show-item ${is({ kind: "show", id: s.id }) ? "on" : ""}${justSubscribedId === s.id ? " fresh" : ""}`} onClick={() => go({ kind: "show", id: s.id })}>
-                <span className="show-cover">{showIcon(s)}{rail && unread > 0 && <span className="rail-dot" />}</span>
-                <SideName id={s.id} title={s.title} />
-                {!rail && current?.showId === s.id && (playing || current) ? (
-                  <LiveEqMeter episodeId={current.id} active={playing && !loadingSince} />
-                ) : (
-                  unread > 0 && <span className="unplayed">{unread > 99 ? "99+" : unread}</span>
-                )}
-              </button>
-            </Tooltip>
+            <div key={g.name ?? "ungrouped"} className="show-group">
+              {g.name && rows.length > 0 && <p className="show-group-label">{g.name}</p>}
+              {rows.map((s) => {
+                const unread = s.newCount ?? s.unplayed;
+                const label = showAliases?.[s.id]?.trim() || (rail ? showName(s.title) : s.title);
+                return (
+                  <Tooltip key={s.id} label={label} disabled={!rail}>
+                    <button className={`show-item ${is({ kind: "show", id: s.id }) ? "on" : ""}${justSubscribedId === s.id ? " fresh" : ""}`} onClick={() => go({ kind: "show", id: s.id })}>
+                      <span className="show-cover">{showIcon(s)}{rail && unread > 0 && <span className="rail-dot" />}</span>
+                      <SideName id={s.id} title={s.title} />
+                      {!rail && current?.showId === s.id && (playing || current) ? (
+                        <LiveEqMeter episodeId={current.id} active={playing && !loadingSince} />
+                      ) : (
+                        unread > 0 && <span className="unplayed">{unread > 99 ? "99+" : unread}</span>
+                      )}
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </div>
           );
         })}
         {showSubs && long && <button type="button" className="side-more" aria-expanded={subsAll} onClick={() => putLayout({ subsAll: !subsAll })}>{subsAll ? t("收起") : t("显示全部（{n}）", { n: shows.length })}</button>}

@@ -244,6 +244,10 @@ export interface Settings {
   translateShowNames: boolean;
   /** User-defined custom display names per show id. */
   showAliases?: Record<string, string>;
+  /** Subscription groups, in the order they are listed. Empty until the user creates one. */
+  showGroups?: string[];
+  /** Which group a show belongs to, by show id. A missing or unknown name means ungrouped. */
+  showGroupOf?: Record<string, string>;
   /** Download new versions in the background; they install on the next restart. */
   autoUpdate: boolean;
   /** The Discover banner for our own show was closed by the user. */
@@ -755,6 +759,8 @@ export function showAliasPatch(settings: Settings, showId: string, rawName: stri
   else delete next[showId];
   return { showAliases: next };
 }
+
+
 
 /** 0.2.6 removed several switches; carry what each one meant into what remains. Idempotent. */
 export function migrate(s: Settings): Settings {
