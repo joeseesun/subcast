@@ -4,6 +4,11 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 // 繁體中文 interface text, keyed by the Simplified Chinese source. Generated with OpenCC (cn → twp) and hand-checked.
 const dict: Record<string, string> = {
+  "官网或 GitHub 其中一处不可用时，仍可检查更新。下载中断或验签失败会自动换源重试。": "官網或 GitHub 其中一處無法使用時，仍可檢查更新。下載中斷或簽章驗證失敗時會自動切換來源重試。",
+  "订阅可以分组，组内按自定义名称排序。": "訂閱可以分組，組內依自訂名稱排序。",
+  "同步收藏和最近播放时可恢复独立添加的 YouTube 与小宇宙单集。缺少资料的收藏会保留原位，支持重试。": "同步收藏和最近播放時可還原單獨加入的 YouTube 與小宇宙單集。缺少資料的收藏會保留原位，支援重試。",
+  "改进 YouTube 历史节目加载。获取模型列表后，可在各项 AI 功能中选择已保存的模型。": "改善 YouTube 歷史節目載入。取得模型清單後，可在各項 AI 功能中選擇已儲存的模型。",
+  "CLI 和 MCP 支持三批并行云端翻译，导读和问答可生成更长的回答。改进本机 AI 会话隔离。": "CLI 和 MCP 支援三批並行雲端翻譯，導讀和問答可產生更長的回答。改善本機 AI 工作階段隔離。",
   "侧栏宽度": "側欄寬度",
   "推荐 DeepSeek，国内直连，一集约 ¥0.1。Key 只保存在本机。": "推薦 DeepSeek，國內直連，一集約 ¥0.1。Key 只儲存在本機。",
   "连接模型": "連線模型",

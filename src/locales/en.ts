@@ -4,6 +4,11 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 // English interface text, keyed by the Simplified Chinese source. Run `npm run i18n` to find missing entries.
 const dict: Record<string, string> = {
+  "官网或 GitHub 其中一处不可用时，仍可检查更新。下载中断或验签失败会自动换源重试。": "Updates can now be found even if the website or GitHub is unavailable. Interrupted downloads and signature failures trigger a retry from the other source.",
+  "订阅可以分组，组内按自定义名称排序。": "Group subscriptions and sort them by their custom names within each group.",
+  "同步收藏和最近播放时可恢复独立添加的 YouTube 与小宇宙单集。缺少资料的收藏会保留原位，支持重试。": "Sync restores individually added YouTube and Xiaoyuzhou episodes in Favorites and Recently Played. Missing favorites keep their place and can be retried.",
+  "改进 YouTube 历史节目加载。获取模型列表后，可在各项 AI 功能中选择已保存的模型。": "Improved loading of older YouTube episodes. Fetched models are saved for selection in each AI feature.",
+  "CLI 和 MCP 支持三批并行云端翻译，导读和问答可生成更长的回答。改进本机 AI 会话隔离。": "CLI and MCP can translate three batches in parallel via cloud APIs and generate longer guides and answers. Improved local AI session isolation.",
   "侧栏宽度": "Sidebar width",
   "推荐 DeepSeek，国内直连，一集约 ¥0.1。Key 只保存在本机。": "We recommend DeepSeek: it works directly from mainland China and costs about ¥0.1 per episode. Your key stays on this Mac.",
   "连接模型": "Connect a model",

@@ -2,6 +2,7 @@
 > L2 | [上级](../../AGENTS.md)
 
 - [cache.ts](cache.ts) 缓存单集，按同步结果使缓存失效。
+- [changelog.ts](changelog.ts) 为设置和升级提示提供多语言版本记录。
 - [favoriteEpisodes.test.ts](favoriteEpisodes.test.ts) 验证输入边界和返回顺序。
 - [favoriteEpisodes.ts](favoriteEpisodes.ts) 按原顺序返回可用、缺失或错误状态。
 - [modelList.test.ts](modelList.test.ts) 验证输入边界和返回顺序。
