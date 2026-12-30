@@ -16,7 +16,7 @@ import type { EpisodeContext } from "../lib/ai";
 import { recordShowGlossary } from "../lib/showGlossary";
 import { CassetteArt, FlatLineArt, NightNote, TrayArt, WaveToTextArt } from "./Illustrations";
 import { bytes } from "../lib/offline";
-import { api, browserLocked, errorText, isBotCheck, needsBrowserAccess, rawErrorText, signInExpired, type Episode, type ModelInfo, type Segment } from "../lib/api";
+import { api, browserLocked, errorText, isBotCheck, isUpcomingOrLive, needsBrowserAccess, rawErrorText, signInExpired, type Episode, type ModelInfo, type Segment } from "../lib/api";
 import { clock, sizeMb } from "../lib/format";
 import { generateTranscript, llmReady, loadTranscript, loadTranslation, needsTranslation, polishTranscript, restoreYoutubeTranscript, retranslateLine, stopPolish, stopTranslation, switchYoutubeTrack, translateEpisode, useJobs, type AsrJob } from "../lib/jobs";
 import { untranslatedIndices } from "../lib/translationCheck";
@@ -1757,6 +1757,9 @@ function NoTranscript({ ep, official, officialError }: { ep: Episode; official?:
           </GenCard>
         );
       }
+      if (isUpcomingOrLive(rawMsg)) {
+        return <UpcomingLiveCard msg={rawMsg} onRecheck={() => void loadTranscript(ep)} />;
+      }
       if (isBotCheck(rawMsg)) {
         const lockedErr = browserLocked(rawMsg);
         const expiredErr = signInExpired(rawMsg);
@@ -1834,6 +1837,9 @@ function NoTranscript({ ep, official, officialError }: { ep: Episode; official?:
       </>
     );
   }
+  if (official === "error" && officialError && isUpcomingOrLive(officialError)) {
+    return <UpcomingLiveCard msg={officialError} onRecheck={() => void loadTranscript(ep)} />;
+  }
   const needsDownload = !cloud && model && !model.installed;
   const size = model ? sizeMb(model.sizeMb) : "";
   const badgeText = missingKey ? t("未配置密钥") : needsDownload ? size : null;
@@ -1880,6 +1886,24 @@ function NoTranscript({ ep, official, officialError }: { ep: Episode; official?:
       </GenCard>
       {picker && <AsrEnginePopover anchor={picker.anchor} models={models} settings={settings} onSelect={(v) => handleEngineChoice(v, picker.mode)} onClose={() => setPicker(null)} />}
     </>
+  );
+}
+
+/** Shown when a YouTube premiere or livestream hasn't finished yet, so audio/captions don't exist to transcribe. */
+function UpcomingLiveCard({ msg, onRecheck }: { msg: string; onRecheck: () => void }) {
+  const notStarted = msg.includes("尚未开始") || /live event will begin|premieres in/i.test(msg); // i18n-ignore (matches backend + yt-dlp text)
+  const translated = plainError(tr(msg));
+  return (
+    <GenCard
+      icon={<WaveToTextArt />}
+      title={notStarted ? t("直播或首映尚未开始") : t("直播或首映尚未结束")}
+      note={t("目前还没有可转写的音视频内容，等播完后再点「重新检查」即可获取字幕或生成转写。")}
+    >
+      <Tooltip label={tr(msg)} side="top">
+        <div className="asr-error-box">{translated}</div>
+      </Tooltip>
+      <button type="button" className="btn primary asr-cta" onClick={onRecheck}>{t("重新检查")}</button>
+    </GenCard>
   );
 }
 

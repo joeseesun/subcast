@@ -117,14 +117,51 @@ fn video_info_from_player(player: &Value) -> VideoInfo {
     }
 }
 
+pub fn is_upcoming_or_live_error(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    msg.contains("尚未开始") // i18n-ignore
+        || msg.contains("正在直播或首映中") // i18n-ignore
+        || msg.contains("回放暂不可用") // i18n-ignore
+        || m.contains("live event will begin")
+        || m.contains("premieres in")
+        || m.contains("live stream recording is not available")
+        || m.contains("is_upcoming")
+}
+
+pub fn is_non_retryable_video_error(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    is_upcoming_or_live_error(msg)
+        || msg.contains("该视频不可用") // i18n-ignore
+        || m.contains("private video")
+        || m.contains("video unavailable")
+        || m.contains("members-only")
+        || m.contains("join this channel")
+        || m.contains("copyright claim")
+        || m.contains("removed by the uploader")
+}
+
 pub fn playability_error(player: &Value) -> Option<anyhow::Error> {
     let ps = &player["playabilityStatus"];
     let status = ps["status"].as_str().unwrap_or("");
     let reason = ps["reason"].as_str().unwrap_or("").trim();
-    if status == "OK" || (status.is_empty() && reason.is_empty()) {
+    let is_upcoming = player["videoDetails"]["isUpcoming"].as_bool() == Some(true);
+    if status == "OK" || (status.is_empty() && reason.is_empty() && !is_upcoming) {
         return None;
     }
     let rl = reason.to_lowercase();
+    if status == "LIVE_STREAM_OFFLINE"
+        || is_upcoming
+        || rl.contains("live event will begin")
+        || rl.contains("premieres in")
+    {
+        if !reason.is_empty() {
+            return Some(anyhow!("这场直播或首映尚未开始（{}），播完后再回来生成字幕", reason));
+        }
+        return Some(anyhow!("这场直播或首映尚未开始，播完后再回来生成字幕"));
+    }
+    if rl.contains("live stream recording is not available") {
+        return Some(anyhow!("这场直播的回放暂不可用"));
+    }
     if status == "LOGIN_REQUIRED" || rl.contains("sign in") || (rl.contains("confirm") && rl.contains("bot")) {
         return Some(anyhow!("YouTube 要求验证登录（当前代理节点可能受限，可在设置里登录 YouTube 或切换节点）"));
     }
@@ -728,8 +765,19 @@ mod tests {
         assert!(login.contains("验证登录"));
         let unavail = playability_error(&json!({"playabilityStatus": {"status": "ERROR", "reason": "This video is unavailable"}})).unwrap().to_string();
         assert!(unavail.contains("不可用"));
-        let other = playability_error(&json!({"playabilityStatus": {"status": "UNPLAYABLE", "reason": "Premieres in 2 hours"}})).unwrap().to_string();
-        assert!(other.contains("Premieres in 2 hours"));
+        assert!(is_non_retryable_video_error(&unavail));
+        let premiere = playability_error(&json!({"playabilityStatus": {"status": "UNPLAYABLE", "reason": "Premieres in 2 hours"}})).unwrap().to_string();
+        assert!(premiere.contains("尚未开始"));
+        assert!(premiere.contains("Premieres in 2 hours"));
+        assert!(is_upcoming_or_live_error(&premiere));
+        let upcoming = playability_error(&json!({
+            "playabilityStatus": {"status": "LIVE_STREAM_OFFLINE", "reason": "This live event will begin in 8 hours."},
+            "videoDetails": {"isUpcoming": true}
+        })).unwrap().to_string();
+        assert!(upcoming.contains("尚未开始"));
+        assert!(upcoming.contains("This live event will begin in 8 hours."));
+        assert!(is_upcoming_or_live_error(&upcoming));
+        assert!(is_non_retryable_video_error(&upcoming));
     }
     #[test]
     fn watch_html_extracts_player_json_and_meta_fallback() {

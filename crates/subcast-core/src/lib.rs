@@ -44,6 +44,7 @@ pub mod wordalign;
 #[cfg(test)]
 mod wordalign_eval;
 pub mod youtube;
+pub mod yt_tools;
 
 pub use ctx::{CoreCtx, FnSink, NoopSink, ProgressEvent, ProgressSink};
 pub use model::*;
