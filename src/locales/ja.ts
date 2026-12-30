@@ -3078,6 +3078,9 @@ const dict: Record<string, string> = {
   "bgutil 插件包缺少必需的 CLI 文件": "bgutil プラグインに必須の CLI ファイルがありません",
   "当前系统架构暂不支持自动安装 YouTube 验证组件": "このアーキテクチャでは YouTube 認証ヘルパーの自動インストールに対応していません",
   "YouTube 验证组件运行校验失败": "YouTube 認証ヘルパーの動作確認に失敗しました",
+  "修复 YouTube 字幕生成时因 yt-dlp 自动升级受阻、缺少 JS 运行时或格式不可用导致的音频下载失败问题。": "yt-dlp の自動更新失敗、JS ランタイム不足、フォーマット非対応による YouTube 字幕生成時の音声ダウンロード失敗を修正しました。",
+  "自动安装并校验 QuickJS-ng 运行时，并在需要时按需启用 PO-token 验证与多客户端回退，提升 Windows 与 macOS 的 YouTube 提取稳定性。": "QuickJS-ng ランタイムを自動インストール・検証し、必要に応じて PO-token 認証とマルチクライアントのフォールバックを有効化して、Windows と macOS での YouTube 取得の安定性を向上しました。",
+  "针对尚未开始的 YouTube 直播与首映展示清晰提示，并支持播完后一键重新检查。": "開始前の YouTube ライブ配信・プレミア公開で分かりやすい案内を表示し、終了後にワンクリックで再確認できるようになりました。",
 };
 
 export default dict;
