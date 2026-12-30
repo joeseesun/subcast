@@ -19,6 +19,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.3.30",
+    date: "2026-12-30",
+    items: [
+      { kind: "fix", text: tk("修复 YouTube 字幕生成时因 yt-dlp 自动升级受阻、缺少 JS 运行时或格式不可用导致的音频下载失败问题。") },
+      { kind: "improve", text: tk("自动安装并校验 QuickJS-ng 运行时，并在需要时按需启用 PO-token 验证与多客户端回退，提升 Windows 与 macOS 的 YouTube 提取稳定性。") },
+      { kind: "improve", text: tk("针对尚未开始的 YouTube 直播与首映展示清晰提示，并支持播完后一键重新检查。") },
+    ],
+  },
+  {
     version: "0.3.29",
     date: "2026-12-28",
     items: [
