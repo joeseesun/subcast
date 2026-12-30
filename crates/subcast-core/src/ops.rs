@@ -175,7 +175,11 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
     match primary {
         Ok(info) if !need_tracks || !info.tracks.is_empty() => Ok(info),
         Ok(info) => {
+            if let Some(msg) = info.playability_error.as_deref().filter(|m| youtube::is_non_retryable_video_error(m)) {
+                return Err(anyhow!("{msg}"));
+            }
             if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
+                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
                 match asr::youtube_video_info(&ytdlp, video_id).await {
                     Ok(yt_info) if !yt_info.tracks.is_empty() || (info.channel_id.is_none() && yt_info.channel_id.is_some()) => {
                         return Ok(yt_info);
@@ -189,7 +193,11 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
             Ok(info)
         }
         Err(err) => {
+            if youtube::is_non_retryable_video_error(&err.to_string()) {
+                return Err(err);
+            }
             if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
+                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
                 if let Ok(yt_info) = asr::youtube_video_info(&ytdlp, video_id).await {
                     return Ok(yt_info);
                 }
@@ -1963,8 +1971,19 @@ pub async fn align_video(ctx: &CoreCtx, episode_id: &str, force: bool) -> Result
             None => {
                 tokio::fs::create_dir_all(&work).await?;
                 let dest = work.join("yt-audio.m4a");
-                crate::fastclip::download_youtube_audio(&vid, &dest, &cancel, |_| {}).await?;
-                dest
+                if crate::fastclip::download_youtube_audio(&vid, &dest, &cancel, |_| {}).await.is_ok() {
+                    dest
+                } else {
+                    let ffmpeg = crate::videoclip::find_ffmpeg(&ctx.data);
+                    let data = ctx.data.clone();
+                    asr::with_ytdlp(&ctx.data, |bin| {
+                        let (d, v, w, c, ff) = (data.clone(), vid.clone(), work.clone(), cancel.clone(), ffmpeg.clone());
+                        async move {
+                            asr::youtube_audio_with_pot(&d, &bin, ff.as_deref(), &v, &w, c, || {}, |_| {}).await
+                        }
+                    })
+                    .await?
+                }
             }
         };
         let p2 = path.clone();
@@ -2359,12 +2378,23 @@ pub async fn transcribe(
                     emit_asr(sink.as_ref(), episode_id, "download", 0.0, Some("正在准备 YouTube 下载工具"), None);
                 }
                 let ffmpeg = crate::videoclip::find_ffmpeg(&ctx.data);
+                let data = ctx.data.clone();
                 asr::with_ytdlp(&ctx.data, |bin| {
-                    let (v, w, c, ff, sink_dl, ep_dl) = (vid.clone(), work.clone(), cancel.clone(), ffmpeg.clone(), sink.clone(), episode_id.to_string());
+                    let (d, v, w, c, ff, sink_dl, ep_dl) = (data.clone(), vid.clone(), work.clone(), cancel.clone(), ffmpeg.clone(), sink.clone(), episode_id.to_string());
+                    let sink_pot = sink_dl.clone();
+                    let ep_pot = ep_dl.clone();
                     async move {
-                        asr::youtube_audio(&bin, ff.as_deref(), &v, &w, c, move |p| {
-                            emit_asr(sink_dl.as_ref(), &ep_dl, "download", p, None, None);
-                        }).await
+                        asr::youtube_audio_with_pot(
+                            &d,
+                            &bin,
+                            ff.as_deref(),
+                            &v,
+                            &w,
+                            c,
+                            move || emit_asr(sink_pot.as_ref(), &ep_pot, "download", 0.0, Some("正在准备 YouTube 验证组件"), None),
+                            move |p| emit_asr(sink_dl.as_ref(), &ep_dl, "download", p, None, None),
+                        )
+                        .await
                     }
                 })
                 .await

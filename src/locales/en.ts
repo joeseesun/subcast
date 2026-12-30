@@ -3062,6 +3062,22 @@ const dict: Record<string, string> = {
   "视频播放器新增双语字幕颜色自定义与实时样式预览浮层": "Added bilingual video subtitle color customization and a live in-player style preview popover",
   "升级本机 CLI AI 进程池并发与 FIFO 排队回收机制，更新 Gemini 默认模型配置": "Upgraded local CLI AI process pool concurrency and FIFO queue reclamation, and updated default Gemini model presets",
   "修复 Windows 系统代理在分协议格式（如 http=...;https=...）或启动后开启/切换代理时 SubCast 静默直连导致无法访问 YouTube 的问题，并支持 SOCKS 远端 DNS 解析与动态刷新": "Fixed Windows system proxies using per-protocol formats (such as http=...;https=...) or enabled/changed after launch being silently bypassed by SubCast, with live proxy refresh and remote DNS resolution for SOCKS proxies",
+  "直播或首映尚未开始": "Livestream or premiere hasn't started yet",
+  "直播或首映尚未结束": "Livestream or premiere hasn't finished yet",
+  "目前还没有可转写的音视频内容，等播完后再点「重新检查」即可获取字幕或生成转写。": "There is no audio or video to transcribe yet. Come back after it ends and click Recheck to fetch captions or generate a transcript.",
+  "重新检查": "Recheck",
+  "这场直播或首映尚未开始，播完后再回来生成字幕": "This livestream or premiere hasn't started yet. Come back after it ends to generate subtitles.",
+  "这场直播或首映尚未开始（{}），播完后再回来生成字幕": "This livestream or premiere hasn't started yet ({}). Come back after it ends to generate subtitles.",
+  "这场直播的回放暂不可用": "The replay for this livestream is not available yet.",
+  "正在准备 YouTube 验证组件": "Preparing YouTube verification helper",
+  "下载 {} 失败": "Failed to download {}",
+  "当前系统架构暂不支持自动安装 QuickJS": "Automatic QuickJS installation is not supported on this architecture",
+  "QuickJS 运行校验失败": "QuickJS verification failed",
+  "打开 bgutil 插件压缩包失败": "Failed to open bgutil plugin archive",
+  "解析 bgutil 插件压缩包失败": "Failed to parse bgutil plugin archive",
+  "bgutil 插件包缺少必需的 CLI 文件": "bgutil plugin archive is missing required CLI files",
+  "当前系统架构暂不支持自动安装 YouTube 验证组件": "Automatic YouTube verification helper installation is not supported on this architecture",
+  "YouTube 验证组件运行校验失败": "YouTube verification helper check failed",
 };
 
 export default dict;

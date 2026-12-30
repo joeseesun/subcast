@@ -296,6 +296,7 @@ pub async fn download(url: &str, dest: &Path, cancel: &AtomicBool, mut progress:
                 use_direct = true;
             }
             last_err = anyhow!("下载失败（{}）", code);
+            if code == 404 { break; }
             if code < 500 && code != 429 && attempt >= 1 { break; }
             continue;
         }
@@ -425,6 +426,11 @@ async fn install_ytdlp_from(data: &Path, sources: &[&str], cancel: &AtomicBool, 
             let _ = std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755));
         }
     }
+    clear_ytdlp_cap_cache(&dest);
+    YTDLP_GENERATION.fetch_add(1, Ordering::AcqRel);
+    if let Some(bin_dir) = dest.parent() {
+        cleanup_old_binaries(bin_dir);
+    }
     // Warm Gatekeeper / security scan once in background on macOS so the first real video run is fast.
     #[cfg(target_os = "macos")]
     {
@@ -500,6 +506,50 @@ async fn fetch_checked_macos_zip(base: &str, dest: &Path, cancel: &AtomicBool, p
     Ok(())
 }
 
+/// Replaces an executable safely across platforms. On Windows a running `.exe` cannot be deleted or overwritten,
+/// but it can be renamed within the same directory before moving the new binary into place.
+pub(crate) async fn replace_executable(tmp: &Path, dest: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        let _ = tokio::fs::remove_file(dest).await;
+        if dest.exists() {
+            let stem = dest.file_stem().and_then(|s| s.to_str()).unwrap_or("bin");
+            let backup = dest.with_file_name(format!("{stem}.old.{}.exe", uuid::Uuid::new_v4().simple()));
+            let _ = tokio::fs::rename(dest, &backup).await;
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Err(e) = tokio::fs::remove_file(dest).await {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e.into());
+            }
+        }
+    }
+    tokio::fs::rename(tmp, dest).await?;
+    Ok(())
+}
+
+/// Best-effort cleanup for rotated Windows `.old.*.exe` backups and abandoned `.download` temp files.
+fn cleanup_old_binaries(bin_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(bin_dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if (name.contains(".old.") && name.ends_with(".exe")) || name.ends_with(".download") {
+            let stale_download = name.ends_with(".download")
+                && entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age.as_secs() < 600);
+            if !stale_download {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 async fn fetch_checked(base: &str, name: &str, dest: &Path, cancel: &AtomicBool, progress: &mut impl FnMut(u64, Option<u64>)) -> Result<()> {
     use sha2::{Digest, Sha256};
     let sums = net::get_text(&format!("{base}/SHA2-256SUMS")).await?;
@@ -508,15 +558,18 @@ async fn fetch_checked(base: &str, name: &str, dest: &Path, cancel: &AtomicBool,
         let (hash, file) = (it.next()?, it.next()?);
         (file.trim_start_matches('*') == name).then(|| hash.to_lowercase())
     }).ok_or_else(|| anyhow!("校验清单里没有 {name}"))?;
-    let tmp = dest.with_extension("download");
+    let stem = dest.file_stem().and_then(|s| s.to_str()).unwrap_or("yt-dlp");
+    let tmp = dest.with_file_name(format!("{stem}.{}.download", uuid::Uuid::new_v4().simple()));
     download(&format!("{base}/{name}"), &tmp, cancel, |a, b| progress(a, b)).await?;
     let got = hex::encode(Sha256::digest(tokio::fs::read(&tmp).await?));
     if got != want {
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(anyhow!("yt-dlp 校验失败（{base}）"));
     }
-    let _ = tokio::fs::remove_file(dest).await;
-    tokio::fs::rename(&tmp, dest).await?;
+    if let Err(e) = replace_executable(&tmp, dest).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -526,27 +579,62 @@ pub async fn ytdlp(data: &Path) -> Result<PathBuf> { ytdlp_with(data, |_, _| {})
 
 /// Only one first-time install at a time: the video page prepares yt-dlp while the player may also need it.
 static INSTALLING: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
+/// Serializes yt-dlp update checks and upgrades so background and forced retries never race on `yt-dlp.checked`.
+static UPDATING: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
+/// Incremented whenever `install_ytdlp_from` finishes installing or upgrading the managed yt-dlp binary.
+static YTDLP_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// In-memory cooldown for background (non-forced) update checks after a network error, never persisted to disk.
+static LAST_UPDATE_FAIL: once_cell::sync::Lazy<parking_lot::Mutex<Option<std::time::Instant>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(None));
+/// Remembers the app data directory so `resolve_data_dir` still locates `<data>/bin` tools when using a system yt-dlp.
+static DATA_DIR: once_cell::sync::Lazy<parking_lot::RwLock<Option<PathBuf>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::RwLock::new(None));
+/// Cached `--js-runtimes` support per yt-dlp binary path; cleared whenever that binary is replaced.
+static YTDLP_JS_CAP: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<PathBuf, bool>>> =
+    once_cell::sync::Lazy::new(Default::default);
+
+pub(crate) fn remember_data_dir(data: &Path) {
+    let mut guard = DATA_DIR.write();
+    if guard.as_deref() != Some(data) {
+        *guard = Some(data.to_path_buf());
+    }
+}
+
+fn clear_ytdlp_cap_cache(path: &Path) {
+    YTDLP_JS_CAP.lock().remove(path);
+}
 
 /// Like `ytdlp`, reporting the first-time download (about 35 MB) so the UI can show it.
 pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf> {
-    let own_ff = data.join("bin").join(exe("ffmpeg"));
+    remember_data_dir(data);
+    let bin_dir = data.join("bin");
+    cleanup_old_binaries(&bin_dir);
+    let own_ff = bin_dir.join(exe("ffmpeg"));
     if own_ff.is_file() {
         let ff = own_ff.clone();
         if !tokio::task::spawn_blocking(move || crate::videoclip::is_ffmpeg_usable(&ff)).await.unwrap_or(true) {
             let _ = tokio::fs::remove_file(&own_ff).await;
         }
     }
-    let own = data.join("bin").join(exe("yt-dlp"));
+    let own = bin_dir.join(exe("yt-dlp"));
     if !own.is_file() {
         let _one = INSTALLING.lock().await;
         if !own.is_file() {
             match install_ytdlp(data, &AtomicBool::new(false), progress).await {
-                Ok(p) => return Ok(p),
+                Ok(p) => {
+                    let _ = crate::yt_tools::ensure_js_runtime(data).await;
+                    return Ok(p);
+                }
                 // GitHub unreachable: a system-wide copy (Homebrew, pip) is better than nothing.
-                Err(e) => return find_ytdlp(data).ok_or(e),
+                Err(e) => {
+                    let found = find_ytdlp(data).ok_or(e)?;
+                    let _ = crate::yt_tools::ensure_js_runtime(data).await;
+                    return Ok(found);
+                }
             }
         }
     }
+    let _ = crate::yt_tools::ensure_js_runtime(data).await;
     let d = data.to_path_buf();
     tokio::spawn(async move { let _ = update_ytdlp(&d, false).await; });
     Ok(own)
@@ -562,20 +650,30 @@ pub async fn ytdlp_version(bin: &Path) -> Option<String> {
 }
 
 /// Installs the newest release when ours is older. Returns whether it changed anything.
+/// Serialized by `UPDATING` and only writes `yt-dlp.checked` after a successful check or install,
+/// so transient failures or Windows file locks never suppress retries for 24 hours.
 pub async fn update_ytdlp(data: &Path, force: bool) -> Result<bool> {
+    remember_data_dir(data);
+    let _guard = UPDATING.lock().await;
     let own = data.join("bin").join(exe("yt-dlp"));
     let stamp = data.join("bin").join("yt-dlp.checked");
     #[cfg(target_os = "macos")]
     let needs_folder = std::fs::symlink_metadata(&own).is_ok_and(|m| !m.file_type().is_symlink());
     #[cfg(not(target_os = "macos"))]
     let needs_folder = false;
-    let fresh = !needs_folder && std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 86_400);
+    let stamp_age = std::fs::metadata(&stamp)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d.as_secs());
+    let fresh = !needs_folder && stamp_age.is_some_and(|age| age < 86_400);
     if !force && fresh { return Ok(false); }
-    if force && std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 600) {
-        return Ok(false); // a forced check already ran a few minutes ago
+    if !force && LAST_UPDATE_FAIL.lock().is_some_and(|t| t.elapsed().as_secs() < 60) {
+        return Ok(false);
     }
-    if let Some(dir) = stamp.parent() { std::fs::create_dir_all(dir)?; }
-    std::fs::write(&stamp, b"")?;
+    if force && !needs_folder && stamp_age.is_some_and(|age| age < 600) {
+        return Ok(false); // a forced check already succeeded a few minutes ago
+    }
     // Both are asked: the mirror can fall behind GitHub when its sync job stops, and an old yt-dlp is exactly what
     // YouTube breaks, so then only GitHub has a release that works.
     let (mirror, github) = tokio::join!(mirror_ytdlp_version(), github_ytdlp_version());
@@ -583,12 +681,31 @@ pub async fn update_ytdlp(data: &Path, force: bool) -> Result<bool> {
         (Ok(m), Ok(g)) if newer_version(&g, &m) => (g, &[YTDLP_GITHUB]),
         (Ok(m), _) => (m, &[YTDLP_MIRROR, YTDLP_GITHUB]),
         (Err(_), Ok(g)) => (g, &[YTDLP_MIRROR, YTDLP_GITHUB]),
-        (Err(_), Err(e)) => return Err(e),
+        (Err(_), Err(e)) => {
+            *LAST_UPDATE_FAIL.lock() = Some(std::time::Instant::now());
+            return Err(e);
+        }
     };
-    if latest.is_empty() { return Ok(false); }
+    let write_stamp = || -> Result<()> {
+        if let Some(dir) = stamp.parent() { std::fs::create_dir_all(dir)?; }
+        std::fs::write(&stamp, b"")?;
+        *LAST_UPDATE_FAIL.lock() = None;
+        Ok(())
+    };
+    if latest.is_empty() {
+        let _ = write_stamp();
+        return Ok(false);
+    }
     // Never back to an older one: a copy taken from GitHub stays when only the stale mirror answers later.
-    if !needs_folder && own.is_file() && ytdlp_version(&own).await.is_some_and(|cur| cur == latest || newer_version(&cur, &latest)) { return Ok(false); }
-    install_ytdlp_from(data, sources, &AtomicBool::new(false), |_, _| {}).await?;
+    if !needs_folder && own.is_file() && ytdlp_version(&own).await.is_some_and(|cur| cur == latest || newer_version(&cur, &latest)) {
+        let _ = write_stamp();
+        return Ok(false);
+    }
+    if let Err(e) = install_ytdlp_from(data, sources, &AtomicBool::new(false), |_, _| {}).await {
+        *LAST_UPDATE_FAIL.lock() = Some(std::time::Instant::now());
+        return Err(e);
+    }
+    let _ = write_stamp();
     Ok(true)
 }
 
@@ -617,22 +734,30 @@ fn newer_version(a: &str, b: &str) -> bool {
 pub async fn with_ytdlp<T, F, Fut>(data: &Path, job: F) -> Result<T>
 where F: Fn(PathBuf) -> Fut, Fut: std::future::Future<Output = Result<T>> {
     let bin = ytdlp(data).await?;
+    let gen_before = YTDLP_GENERATION.load(Ordering::Acquire);
     match job(bin.clone()).await {
         Ok(v) => Ok(v),
-        // Cancelled, timed out, bot-check, or live-stream-skipped: updating yt-dlp wouldn't help and wastes time.
+        // Cancelled, timed out, non-retryable video status, expired sign-in, or locked browser cookies:
+        // updating yt-dlp wouldn't help and wastes time. Generic bot-check errors still allow one update check
+        // because outdated yt-dlp builds can trigger false bot challenges.
         Err(e) if {
             let msg = e.to_string();
             msg.contains("已取消") // i18n-ignore
                 || msg.contains("超时") // i18n-ignore
-                || msg.contains("正在直播或首映中") // i18n-ignore
-                || bot_check(&msg)
-                || msg.contains("不是机器人") // i18n-ignore
+                || crate::youtube::is_non_retryable_video_error(&msg)
                 || msg.contains(YT_SIGN_IN_AGAIN)
+                || browser_locked(&msg)
         } => Err(e), // i18n-ignore
-        Err(e) => match update_ytdlp(data, true).await {
-            Ok(true) => job(data.join("bin").join(exe("yt-dlp"))).await,
-            _ => Err(e),
-        },
+        Err(e) => {
+            let updated = update_ytdlp(data, true).await.unwrap_or(false);
+            if updated || YTDLP_GENERATION.load(Ordering::Acquire) != gen_before {
+                let fresh_bin = data.join("bin").join(exe("yt-dlp"));
+                let target = if fresh_bin.is_file() { fresh_bin } else { bin };
+                job(target).await
+            } else {
+                Err(e)
+            }
+        }
     }
 }
 /// The browser whose YouTube sign-in yt-dlp may use when YouTube asks to "confirm you're not a bot" (Settings ›
@@ -670,7 +795,7 @@ fn safe_ytdlp_path(ytdlp: &Path) -> std::ffi::OsString {
     let healthy_dir = ytdlp.parent()
         .map(|d| d.join(&ff_name))
         .filter(|p| p.is_file() && crate::videoclip::is_ffmpeg_usable(p))
-        .or_else(|| ytdlp.parent().and_then(Path::parent).and_then(crate::videoclip::find_ffmpeg))
+        .or_else(|| resolve_data_dir(ytdlp).and_then(|d| crate::videoclip::find_ffmpeg(&d)))
         .and_then(|p| p.parent().map(Path::to_path_buf));
 
     #[cfg(windows)]
@@ -696,19 +821,76 @@ fn safe_ytdlp_path(ytdlp: &Path) -> std::ffi::OsString {
         dirs.retain(|d| d != &dir);
         dirs.insert(0, dir);
     }
+    if let Some(app_bin) = resolve_data_dir(ytdlp).map(|d| d.join("bin")) {
+        if app_bin.is_dir() && !dirs.iter().any(|d| d == &app_bin) {
+            let insert_at = usize::from(!dirs.is_empty() && healthy_dir_matches(&dirs[0], ytdlp));
+            dirs.insert(insert_at, app_bin);
+        }
+    }
+    if let Some(ytdlp_dir) = ytdlp.parent().map(Path::to_path_buf) {
+        if !dirs.iter().any(|d| d == &ytdlp_dir) {
+            let insert_at = usize::from(!dirs.is_empty() && healthy_dir_matches(&dirs[0], ytdlp));
+            dirs.insert(insert_at, ytdlp_dir);
+        }
+    }
     std::env::join_paths(dirs).unwrap_or(raw)
 }
 
-/// A yt-dlp command with what YouTube needs today: a JavaScript runtime for its signature challenges (deno, node
-/// or bun, whichever this computer has; an app opened from the Dock doesn't see the terminal's PATH, so the usual
-/// install folders are added) and the app's proxy.
+fn healthy_dir_matches(dir: &Path, ytdlp: &Path) -> bool {
+    ytdlp.parent().is_some_and(|p| p != dir)
+}
+
+fn infer_data_dir(ytdlp: &Path) -> Option<PathBuf> {
+    let bin_dir = ytdlp.parent()?;
+    bin_dir
+        .file_name()
+        .is_some_and(|n| n == "bin")
+        .then(|| bin_dir.parent().map(Path::to_path_buf))
+        .flatten()
+}
+
+fn resolve_data_dir(ytdlp: &Path) -> Option<PathBuf> {
+    infer_data_dir(ytdlp).or_else(|| DATA_DIR.read().clone())
+}
+
+/// A yt-dlp command with what YouTube needs today: a JavaScript runtime for its signature challenges (deno, node,
+/// bun, or bundled QuickJS-ng; an app opened from the Dock doesn't see the terminal's PATH, so the usual
+/// install folders are added), the app's proxy, and the local PO-token plugin when installed.
 pub fn ytdlp_command(ytdlp: &Path) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(ytdlp);
     cmd.env("PATH", safe_ytdlp_path(ytdlp));
+    let data_dir = resolve_data_dir(ytdlp);
     // Older copies (a system-wide yt-dlp used as a fallback) don't know the option and would refuse to run.
-    if knows_js_runtimes(ytdlp) { cmd.args(["--js-runtimes", "deno", "--js-runtimes", "node", "--js-runtimes", "bun"]); }
+    if knows_js_runtimes(ytdlp) {
+        cmd.args([
+            "--js-runtimes", "deno",
+            "--js-runtimes", "node",
+            "--js-runtimes", "bun",
+        ]);
+        if let Some(qjs_path) = data_dir.as_deref().and_then(crate::yt_tools::find_qjs) {
+            cmd.args(["--js-runtimes", &format!("quickjs:{}", qjs_path.display())]);
+        } else {
+            cmd.args(["--js-runtimes", "quickjs"]);
+        }
+    }
     let proxy = net::effective_proxy();
     if !proxy.is_empty() { cmd.args(["--proxy", &proxy]); }
+    if let Some(data_dir) = data_dir {
+        if let Some(plugin_dir) = crate::yt_tools::plugin_dir_if_ready(&data_dir) {
+            cmd.arg("--plugin-dirs").arg(&plugin_dir);
+            let pot_bin = crate::yt_tools::bgutil_bin_path(&data_dir);
+            cmd.args([
+                "--extractor-args",
+                &format!("youtubepot-bgutilcli:cli_path={}", pot_bin.display()),
+            ]);
+            let cache_dir = crate::yt_tools::bgutil_cache_dir(&data_dir);
+            let _ = std::fs::create_dir_all(&cache_dir);
+            cmd.env("CACHE_DIR", cache_dir);
+            if !proxy.is_empty() {
+                cmd.env("HTTPS_PROXY", &proxy).env("HTTP_PROXY", &proxy);
+            }
+        }
+    }
     // A dead connection fails in seconds instead of hanging the player on "正在获取视频地址".
     cmd.args(["--socket-timeout", "15"]);
     #[cfg(windows)]
@@ -721,56 +903,256 @@ pub fn ytdlp_command(ytdlp: &Path) -> tokio::process::Command {
     cmd
 }
 
-/// Runs a yt-dlp job and, when YouTube answers with its "confirm you're not a bot" check, tries other YouTube
-/// clients, then a configured cookies file, desktop WebView sign-in, or the listener's browser sign-in.
+const YT_EMBEDDED_CLIENT: &str = "youtube:player_client=web_embedded";
+const YT_FALLBACK_CLIENTS: &str = "youtube:player_client=tv_simply,web_safari,mweb,tv";
+const YT_COOKIE_CLIENTS: &str = "youtube:player_client=tv_simply,web_safari,mweb,web_embedded";
+
+fn embed_disabled_error(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    m.contains("playback on other websites")
+        || m.contains("disabled by the video owner")
+        || m.contains("watch on youtube")
+}
+
+pub(crate) fn retryable_yt_error(msg: &str) -> bool {
+    if crate::youtube::is_non_retryable_video_error(msg)
+        || msg.contains("已取消")
+        || msg.contains("超时")
+    {
+        return false;
+    }
+    if bot_check(msg) {
+        return true;
+    }
+    let m = msg.to_lowercase();
+    m.contains("requested format is not available")
+        || m.contains("no video formats found")
+        || m.contains("http error 403")
+        || m.contains("403: forbidden")
+        || m.contains("only images are available")
+        || m.contains("sabr")
+        || m.contains("po token")
+        || m.contains("gvs po token")
+        || m.contains("failed to extract any player response")
+        || m.contains("unable to extract player response")
+        || m.contains("nsig extraction failed")
+        || msg.contains("这个视频没有可直接播放的格式")
+}
+
+async fn try_cookies_with<T, F, Fut>(job: &F, extra_client: Option<&str>) -> Option<(bool, Result<T>)>
+where
+    F: Fn(Vec<String>) -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    let mut extra_tail: Vec<String> = Vec::new();
+    if let Some(ec) = extra_client {
+        extra_tail.push("--extractor-args".into());
+        extra_tail.push(ec.to_string());
+    }
+    let file_cookie = YT_COOKIES_FILE.read().clone().filter(|p| p.is_file());
+    if let Some(jar) = file_cookie {
+        let mut args = vec!["--cookies".into(), jar.to_string_lossy().into_owned()];
+        args.extend(extra_tail);
+        return Some((false, job(args).await));
+    }
+    if let Some(provider) = COOKIE_PROVIDER.get() {
+        if let Some(jar) = provider().await {
+            let mut args = vec!["--cookies".into(), jar.to_string_lossy().into_owned()];
+            args.extend(extra_tail);
+            let r = job(args).await;
+            let _ = std::fs::remove_file(&jar);
+            return Some((true, r));
+        }
+    }
+    None
+}
+
+/// Runs a yt-dlp job and, when YouTube answers with bot-check, SABR/403, or missing formats, tries alternate
+/// YouTube clients, then a configured cookies file, desktop WebView sign-in, or the listener's browser sign-in.
 pub async fn with_bot_fallback<T, F, Fut>(job: F) -> Result<T>
 where F: Fn(Vec<String>) -> Fut, Fut: std::future::Future<Output = Result<T>> {
-    let try_cookies = || async {
-        let file_cookie = YT_COOKIES_FILE.read().clone().filter(|p| p.is_file());
-        if let Some(jar) = file_cookie {
-            return Some(job(vec!["--cookies".into(), jar.to_string_lossy().into_owned()]).await);
-        }
-        if let Some(provider) = COOKIE_PROVIDER.get() {
-            if let Some(jar) = provider().await {
-                let r = job(vec!["--cookies".into(), jar.to_string_lossy().into_owned()]).await;
-                let _ = std::fs::remove_file(&jar);
-                return Some(r.map_err(|e3| if bot_check(&e3.to_string()) { anyhow!(YT_SIGN_IN_AGAIN) } else { e3 }));
-            }
-        }
-        None
-    };
+    let mut tried_cookies = false;
+    let mut cookie_expired = false;
 
     if YT_NEEDS_COOKIES.load(Ordering::Relaxed) {
-        if let Some(res) = try_cookies().await {
-            return res;
+        if let Some((from_provider, res)) = try_cookies_with(&job, None).await {
+            tried_cookies = true;
+            match res {
+                Ok(v) => return Ok(v),
+                Err(e) => {
+                    let msg = e.to_string();
+                    if !retryable_yt_error(&msg) {
+                        return Err(e);
+                    }
+                    if from_provider && bot_check(&msg) {
+                        cookie_expired = true;
+                    }
+                }
+            }
         }
     }
 
     match job(vec![]).await {
-        Err(e) if bot_check(&e.to_string()) => {
-            let alt = vec!["--extractor-args".to_string(), "youtube:player_client=tv,web_safari,mweb".to_string()];
-            match job(alt).await {
-                Err(e2) if bot_check(&e2.to_string()) => {
-                    YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
-                    if let Some(res) = try_cookies().await {
-                        return res;
-                    }
-                    let browser = YT_BROWSER.read().clone();
-                    if browser.is_empty() { return Err(anyhow!("YouTube 要求验证「不是机器人」。请在 SubCast 里登录 YouTube，或在设置中选一个已登录 YouTube 的浏览器再试")); }
-                    { let b = browser.clone(); tokio::task::spawn_blocking(move || crate::import::ensure_browser_access(&b)).await??; }
-                    job(vec!["--cookies-from-browser".into(), browser.clone()]).await
-                        .map_err(|e3| {
-                            let m = e3.to_string();
-                            if bot_check(&m) { anyhow!("YouTube 仍然要求验证。请在 {browser} 里打开 youtube.com 确认已登录后再试") }
-                            else if browser_locked(&m) { anyhow!("YouTube 要求验证「不是机器人」。{browser} 把登录信息加密了，SubCast 读不到，请在 SubCast 里登录 YouTube") }
-                            else { e3 }
-                        })
-                }
-                other => other,
+        Ok(v) => return Ok(v),
+        Err(e) => {
+            let msg = e.to_string();
+            if !retryable_yt_error(&msg) {
+                return Err(e);
+            }
+            if bot_check(&msg) {
+                YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
             }
         }
-        other => other,
     }
+
+    let mut last_err: anyhow::Error;
+
+    // Run web_embedded isolated first so SABR/403 formats from mweb/tv_simply cannot poison format selection.
+    let embedded = vec!["--extractor-args".to_string(), YT_EMBEDDED_CLIENT.to_string()];
+    match job(embedded).await {
+        Ok(v) => return Ok(v),
+        Err(e) => {
+            let msg = e.to_string();
+            if !retryable_yt_error(&msg) && !embed_disabled_error(&msg) {
+                return Err(e);
+            }
+            if bot_check(&msg) {
+                YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    let alt = vec!["--extractor-args".to_string(), YT_FALLBACK_CLIENTS.to_string()];
+    match job(alt).await {
+        Ok(v) => return Ok(v),
+        Err(e) => {
+            let msg = e.to_string();
+            if !retryable_yt_error(&msg) {
+                return Err(e);
+            }
+            if bot_check(&msg) {
+                YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
+            }
+            last_err = e;
+        }
+    }
+
+    if !tried_cookies {
+        if let Some((from_provider, res)) = try_cookies_with(&job, None).await {
+            match res {
+                Ok(v) => return Ok(v),
+                Err(e) => {
+                    let msg = e.to_string();
+                    if !retryable_yt_error(&msg) {
+                        return Err(e);
+                    }
+                    if from_provider && bot_check(&msg) {
+                        cookie_expired = true;
+                    } else {
+                        last_err = e;
+                        if let Some((_, res2)) = try_cookies_with(&job, Some(YT_COOKIE_CLIENTS)).await {
+                            match res2 {
+                                Ok(v) => return Ok(v),
+                                Err(e2) => {
+                                    if !retryable_yt_error(&e2.to_string()) {
+                                        return Err(e2);
+                                    }
+                                    last_err = e2;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if !cookie_expired {
+        if let Some((_, res2)) = try_cookies_with(&job, Some(YT_COOKIE_CLIENTS)).await {
+            match res2 {
+                Ok(v) => return Ok(v),
+                Err(e2) => {
+                    if !retryable_yt_error(&e2.to_string()) {
+                        return Err(e2);
+                    }
+                    last_err = e2;
+                }
+            }
+        }
+    }
+
+    let browser = YT_BROWSER.read().clone();
+    if !browser.is_empty() {
+        let b = browser.clone();
+        tokio::task::spawn_blocking(move || crate::import::ensure_browser_access(&b)).await??;
+        return job(vec!["--cookies-from-browser".into(), browser.clone()])
+            .await
+            .map_err(|e3| {
+                let m = e3.to_string();
+                if bot_check(&m) { anyhow!("YouTube 仍然要求验证。请在 {browser} 里打开 youtube.com 确认已登录后再试") }
+                else if browser_locked(&m) { anyhow!("YouTube 要求验证「不是机器人」。{browser} 把登录信息加密了，SubCast 读不到，请在 SubCast 里登录 YouTube") }
+                else { e3 }
+            });
+    }
+
+    if cookie_expired {
+        return Err(anyhow!(YT_SIGN_IN_AGAIN));
+    }
+    if bot_check(&last_err.to_string()) {
+        return Err(anyhow!("YouTube 要求验证「不是机器人」。请在 SubCast 里登录 YouTube，或在设置中选一个已登录 YouTube 的浏览器再试"));
+    }
+    Err(last_err)
+}
+
+/// Runs `with_bot_fallback`, upgrades `yt-dlp` if a newer build is available, and finally installs
+/// the Rust BgUtil PO-Token provider once before retrying the fallback chain.
+pub async fn with_bot_and_pot_fallback<T, F, Fut>(
+    data: &Path,
+    ytdlp: &Path,
+    cancel: &AtomicBool,
+    on_pot_prepare: impl Fn(),
+    job: F,
+) -> Result<T>
+where
+    F: Fn(PathBuf, Vec<String>) -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    remember_data_dir(data);
+    let mut cur_bin = ytdlp.to_path_buf();
+    let gen_before = YTDLP_GENERATION.load(Ordering::Acquire);
+    let first_err = match with_bot_fallback(|extra| job(cur_bin.clone(), extra)).await {
+        Ok(v) => return Ok(v),
+        Err(e) => e,
+    };
+    if !retryable_yt_error(&first_err.to_string()) {
+        return Err(first_err);
+    }
+
+    // Try upgrading yt-dlp first (cheaper and fixes most format/EJS breakage) before installing bgutil-pot.
+    let mut last_err = first_err;
+    let updated = update_ytdlp(data, true).await.unwrap_or(false);
+    if updated || YTDLP_GENERATION.load(Ordering::Acquire) != gen_before {
+        let managed = data.join("bin").join(exe("yt-dlp"));
+        if managed.is_file() {
+            cur_bin = managed;
+        }
+        match with_bot_fallback(|extra| job(cur_bin.clone(), extra)).await {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                if !retryable_yt_error(&e.to_string()) {
+                    return Err(e);
+                }
+                last_err = e;
+            }
+        }
+    }
+
+    if !crate::yt_tools::pot_provider_ready(data) {
+        on_pot_prepare();
+        match crate::yt_tools::ensure_pot_provider(data, cancel, |_, _| {}).await {
+            Ok(_) => return with_bot_fallback(|extra| job(cur_bin.clone(), extra)).await,
+            Err(_) => return Err(last_err),
+        }
+    }
+    Err(last_err)
 }
 
 /// Asks a yt-dlp once (off the async workers) which options it knows, so the first real job doesn't pay an
@@ -781,14 +1163,13 @@ pub async fn warm_ytdlp(ytdlp: &Path) {
 }
 
 fn knows_js_runtimes(ytdlp: &Path) -> bool {
-    static SEEN: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<PathBuf, bool>>> = once_cell::sync::Lazy::new(Default::default);
-    if let Some(v) = SEEN.lock().get(ytdlp) { return *v; }
+    if let Some(v) = YTDLP_JS_CAP.lock().get(ytdlp) { return *v; }
     let mut c = std::process::Command::new(ytdlp);
     c.arg("--help");
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x08000000); }
     let ok = c.output().map(|o| String::from_utf8_lossy(&o.stdout).contains("--js-runtimes")).unwrap_or(false);
-    SEEN.lock().insert(ytdlp.to_path_buf(), ok);
+    YTDLP_JS_CAP.lock().insert(ytdlp.to_path_buf(), ok);
     ok
 }
 
@@ -908,7 +1289,37 @@ fn parse_ytdlp_progress(line: &str) -> Option<f64> {
     None
 }
 
-/// Downloads a video's audio (with the bot-check fallbacks).
+fn extract_ytdlp_reason(line: &str) -> &str {
+    let s = line.trim();
+    let s = s.strip_prefix("ERROR:").unwrap_or(s).trim();
+    if let Some(rest) = s.strip_prefix("[youtube]") {
+        let rest = rest.trim();
+        if let Some((_, msg)) = rest.split_once(": ") {
+            return msg.trim();
+        }
+    }
+    s
+}
+
+fn map_ytdlp_audio_error(last: &str, live_skipped: bool) -> anyhow::Error {
+    let lower = last.to_lowercase();
+    if lower.contains("live event will begin") || lower.contains("premieres in") {
+        let detail = extract_ytdlp_reason(last);
+        if detail.is_empty() {
+            return anyhow!("这场直播或首映尚未开始，播完后再回来生成字幕");
+        }
+        return anyhow!("这场直播或首映尚未开始（{}），播完后再回来生成字幕", detail);
+    }
+    if lower.contains("live stream recording is not available") {
+        return anyhow!("这场直播的回放暂不可用");
+    }
+    if live_skipped {
+        return anyhow!("这个视频正在直播或首映中，暂时无法下载完整音频；若有 CC 字幕可先点「重新获取官方字幕」，或等播完后再转写");
+    }
+    anyhow!("下载 YouTube 音频失败：{}", last.chars().take(200).collect::<String>())
+}
+
+/// Downloads a video's audio (with client waterfall, cookies, yt-dlp upgrade, and PO-token fallback).
 pub async fn youtube_audio(
     ytdlp: &Path,
     ffmpeg: Option<&Path>,
@@ -918,10 +1329,40 @@ pub async fn youtube_audio(
     progress: impl Fn(f64) + Send + Sync + Clone + 'static,
 ) -> Result<PathBuf> {
     let ff = ffmpeg.map(Path::to_path_buf);
-    with_bot_fallback(|extra| {
+    if let Some(d) = resolve_data_dir(ytdlp) {
+        let cancel_no = AtomicBool::new(false);
+        return with_bot_and_pot_fallback(&d, ytdlp, &cancel_no, || {}, move |bin, extra| {
+            let (c, p, ff2) = (cancel.clone(), progress.clone(), ff.clone());
+            async move { youtube_audio_with(&bin, ff2.as_deref(), video_id, dir, c, &extra, p).await }
+        })
+        .await;
+    }
+    with_bot_fallback(move |extra| {
         let (c, p, ff2) = (cancel.clone(), progress.clone(), ff.clone());
         async move { youtube_audio_with(ytdlp, ff2.as_deref(), video_id, dir, c, &extra, p).await }
-    }).await
+    })
+    .await
+}
+
+/// Downloads a video's audio, reporting when the Rust BgUtil PO-token component is being prepared.
+pub async fn youtube_audio_with_pot(
+    data: &Path,
+    ytdlp: &Path,
+    ffmpeg: Option<&Path>,
+    video_id: &str,
+    dir: &Path,
+    cancel: Arc<AtomicBool>,
+    on_pot_prepare: impl Fn() + Send + Sync,
+    progress: impl Fn(f64) + Send + Sync + Clone + 'static,
+) -> Result<PathBuf> {
+    remember_data_dir(data);
+    let ff = ffmpeg.map(Path::to_path_buf);
+    let cancel_pot = cancel.clone();
+    with_bot_and_pot_fallback(data, ytdlp, &cancel_pot, on_pot_prepare, move |bin, extra| {
+        let (c, p, ff2) = (cancel.clone(), progress.clone(), ff.clone());
+        async move { youtube_audio_with(&bin, ff2.as_deref(), video_id, dir, c, &extra, p).await }
+    })
+    .await
 }
 
 async fn youtube_audio_with(
@@ -934,16 +1375,25 @@ async fn youtube_audio_with(
     progress: impl Fn(f64),
 ) -> Result<PathBuf> {
     tokio::fs::create_dir_all(dir).await?;
+    // Clean any partial/leftover output from an earlier retry before spawning yt-dlp.
+    if let Ok(mut rd) = tokio::fs::read_dir(dir).await {
+        while let Ok(Some(e)) = rd.next_entry().await {
+            if e.file_name().to_string_lossy().starts_with(video_id) {
+                let _ = tokio::fs::remove_file(e.path()).await;
+            }
+        }
+    }
     let template = dir.join(format!("{video_id}.%(ext)s"));
     warm_ytdlp(ytdlp).await;
     let mut cmd = ytdlp_command(ytdlp);
-    // Prefer direct m4a/mp4a (decodes without ffmpeg), then mp4 audio / HLS audio-only premieres (234/233),
-    // format 18 (360p mp4), and finally any audio stream so live/premiere broadcasts never fail on format selection.
+    // Prefer direct m4a/mp4a (decodes without ffmpeg), then mp4/HLS audio-only (234/233),
+    // any audio-only stream (e.g. opus/webm; transcoded via ffmpeg in decodable_audio),
+    // low-bandwidth muxed streams (18/91/92/93/worst), and finally any playable stream as last resort.
     cmd.args([
         "-f",
-        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=mp4]/234/233/18/bestaudio/best[acodec!=none]",
+        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=mp4]/234/233/bestaudio/18/91/92/93/worst[acodec!=none]/best",
         "--match-filter",
-        "!is_live",
+        "!is_live & !is_upcoming",
         "-N",
         "8",
         "--no-playlist",
@@ -973,11 +1423,9 @@ async fn youtube_audio_with(
             let _ = reader.await;
             while let Ok(p) = rx.try_recv() { progress(p); }
             let last = tail.await.unwrap_or_default();
-            if live_skipped.load(Ordering::Relaxed) {
-                return Err(anyhow!("这个视频正在直播或首映中，暂时无法下载完整音频；若有 CC 字幕可先点「重新获取官方字幕」，或等播完后再转写"));
-            }
-            if !status.success() {
-                return Err(anyhow!("下载 YouTube 音频失败：{}", last.chars().take(200).collect::<String>()));
+            let skipped = live_skipped.load(Ordering::Relaxed);
+            if skipped || !status.success() {
+                return Err(map_ytdlp_audio_error(&last, skipped));
             }
             break;
         }
@@ -1118,7 +1566,10 @@ pub mod streams {
     fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 
     /// Where to persist; call once before the first lookup.
-    pub fn init(data: &std::path::Path) { let _ = FILE.set(data.join("streams.json")); }
+    pub fn init(data: &std::path::Path) {
+        super::remember_data_dir(data);
+        let _ = FILE.set(data.join("streams.json"));
+    }
 
     /// YouTube's expiry time in a stream address: `expire=1700000000` in the query or `/expire/1700000000/` in an HLS path.
     pub fn expiry(url: &str) -> Option<u64> {
@@ -1324,6 +1775,18 @@ async fn youtube_video_info_with(ytdlp: &Path, video_id: &str, extra: &[String])
         .context("无法启动 yt-dlp")?;
     if !out.status.success() {
         let reason = pick_ytdlp_error(&out.stderr).chars().take(200).collect::<String>();
+        let lower = reason.to_lowercase();
+        if lower.contains("live event will begin") || lower.contains("premieres in") {
+            let detail = extract_ytdlp_reason(&reason);
+            return Err(if detail.is_empty() {
+                anyhow!("这场直播或首映尚未开始，播完后再回来生成字幕")
+            } else {
+                anyhow!("这场直播或首映尚未开始（{}），播完后再回来生成字幕", detail)
+            });
+        }
+        if lower.contains("live stream recording is not available") {
+            return Err(anyhow!("这场直播的回放暂不可用"));
+        }
         return Err(anyhow!("YouTube 无法访问该视频：{reason}"));
     }
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|_| {
@@ -1342,7 +1805,18 @@ pub async fn youtube_video_info(ytdlp: &Path, video_id: &str) -> Result<crate::y
             return Ok(info.clone());
         }
     }
-    let info = with_bot_fallback(|extra| async move { youtube_video_info_with(ytdlp, video_id, &extra).await }).await?;
+    let info = if let Some(data) = resolve_data_dir(ytdlp) {
+        let cancel = AtomicBool::new(false);
+        with_bot_and_pot_fallback(&data, ytdlp, &cancel, || {}, move |bin, extra| async move {
+            youtube_video_info_with(&bin, video_id, &extra).await
+        })
+        .await?
+    } else {
+        with_bot_fallback(move |extra| async move {
+            youtube_video_info_with(ytdlp, video_id, &extra).await
+        })
+        .await?
+    };
     {
         let mut cache = CACHE.lock();
         if cache.len() >= 32 {
@@ -1392,9 +1866,14 @@ pub async fn youtube_channel_episodes(ytdlp: &Path, url: &str, start: usize, end
     let entries = v["entries"].as_array().cloned().unwrap_or_default();
     let want = end.saturating_sub(start.max(1)) + 1;
     let has_more = entries.len() >= want;
+    Ok((parse_flat_channel_entries(&entries), has_more))
+}
+
+fn parse_flat_channel_entries(entries: &[serde_json::Value]) -> Vec<FlatVideo> {
     let mut out_items = Vec::new();
     for item in entries {
         let Some(id) = item["id"].as_str().map(str::trim).filter(|s| crate::feeds::is_youtube_video_id(s)) else { continue };
+        if item["live_status"].as_str() == Some("is_upcoming") { continue; }
         let title = item["title"].as_str().unwrap_or("").trim().to_string();
         if title.is_empty() || title == "[Deleted video]" || title == "[Private video]" { continue; }
         let entry_url = item["url"].as_str().or_else(|| item["webpage_url"].as_str()).unwrap_or("");
@@ -1408,12 +1887,12 @@ pub async fn youtube_channel_episodes(ytdlp: &Path, url: &str, start: usize, end
         out_items.push(FlatVideo {
             video_id: id.to_string(),
             title,
-            published: parse_flat_date(&item),
+            published: parse_flat_date(item),
             duration: item["duration"].as_f64().filter(|d| *d > 0.0),
             cover,
         });
     }
-    Ok((out_items, has_more))
+    out_items
 }
 
 // ---- CrispASR (runs Qwen3-ASR) ----------------------------------------------------------------------
@@ -2492,6 +2971,121 @@ mod ytdlp_version_tests {
         let mut values = Vec::new();
         while let Ok(v) = rx.try_recv() { values.push(v); }
         assert_eq!(values, vec![0.425, 1.0]);
+    }
+
+    #[test]
+    fn retryable_errors_and_upcoming_mapping() {
+        assert!(super::retryable_yt_error("ERROR: [youtube] abc: Sign in to confirm you're not a bot"));
+        assert!(super::retryable_yt_error("ERROR: [youtube] abc: Requested format is not available"));
+        assert!(super::retryable_yt_error("ERROR: [youtube] abc: No video formats found!"));
+        assert!(super::retryable_yt_error("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
+        assert!(super::retryable_yt_error("WARNING: YouTube is forcing SABR streaming"));
+        assert!(super::embed_disabled_error("ERROR: [youtube] abc: Playback on other websites has been disabled by the video owner"));
+        assert!(!super::retryable_yt_error("这场直播或首映尚未开始（This live event will begin in 8 hours.），播完后再回来生成字幕"));
+        assert!(!super::retryable_yt_error("ERROR: [youtube] Iz9O7p8REx8: This live event will begin in 8 hours."));
+        assert!(!super::retryable_yt_error("已取消"));
+
+        let mapped = super::map_ytdlp_audio_error("ERROR: [youtube] Iz9O7p8REx8: This live event will begin in 8 hours.", false).to_string();
+        assert!(mapped.contains("尚未开始"));
+        assert!(mapped.contains("This live event will begin in 8 hours."));
+
+        let live = super::map_ytdlp_audio_error("", true).to_string();
+        assert!(live.contains("正在直播或首映中"));
+
+        let entries = vec![
+            serde_json::json!({"id": "Iz9O7p8REx8", "title": "Upcoming Live", "live_status": "is_upcoming"}),
+            serde_json::json!({"id": "hO78yPNeKMw", "title": "Normal Video", "live_status": "was_live"}),
+        ];
+        let parsed = super::parse_flat_channel_entries(&entries);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].video_id, "hO78yPNeKMw");
+    }
+
+    #[tokio::test]
+    async fn replace_executable_swaps_existing_file_and_clears_tmp() {
+        let tmp_dir = std::env::temp_dir().join(format!("subcast-replace-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let dest = tmp_dir.join(super::exe("yt-dlp"));
+        let incoming = tmp_dir.join("yt-dlp.incoming.download");
+        std::fs::write(&dest, b"old-binary").unwrap();
+        std::fs::write(&incoming, b"new-binary").unwrap();
+
+        super::replace_executable(&incoming, &dest).await.unwrap();
+        assert!(!incoming.exists());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new-binary");
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn clear_ytdlp_cap_cache_removes_entry() {
+        let fake = std::path::PathBuf::from(format!("/nonexistent/subcast-cap-{}", uuid::Uuid::new_v4().simple()));
+        super::YTDLP_JS_CAP.lock().insert(fake.clone(), false);
+        assert_eq!(super::YTDLP_JS_CAP.lock().get(&fake).copied(), Some(false));
+        super::clear_ytdlp_cap_cache(&fake);
+        assert!(!super::YTDLP_JS_CAP.lock().contains_key(&fake));
+    }
+
+    #[test]
+    fn ytdlp_command_attaches_explicit_qjs_and_bgutil_cli_paths() {
+        let tmp_dir = std::env::temp_dir().join(format!("subcast-cmd-{}", uuid::Uuid::new_v4().simple()));
+        let bin_dir = tmp_dir.join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+
+        let fake_ytdlp = bin_dir.join(super::exe("yt-dlp"));
+        let fake_qjs = bin_dir.join(super::exe("qjs"));
+        let fake_pot = crate::yt_tools::bgutil_bin_path(&tmp_dir);
+        let cli_plugin = crate::yt_tools::bgutil_cli_plugin_file(&tmp_dir);
+        std::fs::create_dir_all(cli_plugin.parent().unwrap()).unwrap();
+        std::fs::write(&fake_ytdlp, b"stub").unwrap();
+        std::fs::write(&fake_qjs, b"stub").unwrap();
+        std::fs::write(&fake_pot, b"stub").unwrap();
+        std::fs::write(&cli_plugin, b"# cli").unwrap();
+
+        super::YTDLP_JS_CAP.lock().insert(fake_ytdlp.clone(), true);
+        let cmd = super::ytdlp_command(&fake_ytdlp);
+        let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        super::clear_ytdlp_cap_cache(&fake_ytdlp);
+
+        assert!(args.contains(&format!("quickjs:{}", fake_qjs.display())), "args={args:?}");
+        assert!(args.contains(&format!("youtubepot-bgutilcli:cli_path={}", fake_pot.display())), "args={args:?}");
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_youtube_audio_download_with_quickjs_and_pot() {
+        let tmp = std::env::temp_dir().join(format!("subcast-live-yt-{}", uuid::Uuid::new_v4().simple()));
+        let bin_dir = tmp.join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let existing_ytdlp = super::find_ytdlp(&tmp).expect("system or app yt-dlp required for live test");
+        let own_ytdlp = bin_dir.join(super::exe("yt-dlp"));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&existing_ytdlp, &own_ytdlp).unwrap();
+        #[cfg(not(unix))]
+        std::fs::copy(&existing_ytdlp, &own_ytdlp).unwrap();
+
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pot_prepared = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pot_flag = pot_prepared.clone();
+        let work = tmp.join("work");
+        let audio = super::youtube_audio_with_pot(
+            &tmp,
+            &own_ytdlp,
+            None,
+            "hO78yPNeKMw",
+            &work,
+            cancel,
+            move || pot_flag.store(true, std::sync::atomic::Ordering::Relaxed),
+            |_| {},
+        )
+        .await
+        .expect("real YouTube audio download should succeed");
+        let meta = std::fs::metadata(&audio).unwrap();
+        assert!(meta.len() > 100_000, "downloaded audio too small: {} bytes", meta.len());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
 

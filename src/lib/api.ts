@@ -397,7 +397,9 @@ export const rawErrorText = (e: unknown) => (typeof e === "string" ? e : e insta
 /** YouTube's "confirm you're not a bot" check, as the backend words it (asr.rs with_bot_fallback). */
 export interface AnkiNote { id: string; word: string; ipa: string; meaning: string; context: string; sentence: string; translation: string; source: string; tags: string; clip: string | null }
 
-export const isBotCheck = (m: string) => m.includes("YouTube 要求验证「不是机器人」") || m.includes("YouTube 仍然要求验证"); // i18n-ignore (matches the backend's text)
+export const isBotCheck = (m: string) => m.includes("YouTube 要求验证「不是机器人」") || m.includes("YouTube 仍然要求验证") || m.includes("YouTube 要求验证登录"); // i18n-ignore (matches the backend's text)
+/** Scheduled premiere, live-in-progress, or unavailable live replay from YouTube / yt-dlp. */
+export const isUpcomingOrLive = (m: string) => m.includes("尚未开始") || m.includes("正在直播或首映中") || m.includes("回放暂不可用") || /live event will begin|premieres in|live stream recording is not available/i.test(m); // i18n-ignore (matches backend + yt-dlp text)
 /** The browser keeps its cookies encrypted for itself (Chrome on Windows), so borrowing its sign-in can't work. */
 export const browserLocked = (m: string) => m.includes("把登录信息加密了"); // i18n-ignore (matches the backend's text)
 /** The sign-in made in SubCast stopped working. */
