@@ -1,7 +1,7 @@
 //! Network diagnosis for "the video won't load" reports: what SubCast itself can reach through its proxy setting
 //! (YouTube, YouTube's video servers, where yt-dlp comes from) and which yt-dlp it has. The interface adds what its
 //! own web view can reach, which is what YouTube's embedded player uses.
-use crate::{asr, net};
+use crate::{asr, net, yt_tools};
 use serde::Serialize;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
-    /// proxy | youtube | video | ytdlpSource | ytdlp
+    /// proxy | youtube | video | ytdlpSource | ytdlp | jsRuntime | potProvider
     pub id: &'static str,
     pub ok: bool,
     pub ms: Option<u64>,
@@ -51,13 +51,45 @@ pub async fn run(data: &Path) -> Vec<Check> {
             else { "none".into() },
     };
     let ytdlp = async {
+        let managed = asr::is_managed_ytdlp_installed(data);
         match asr::find_ytdlp(data) {
             None => Check { id: "ytdlp", ok: false, ms: None, detail: "not installed".into() },
             Some(bin) => match asr::ytdlp_version(&bin).await {
-                Some(v) => Check { id: "ytdlp", ok: true, ms: None, detail: v },
+                Some(v) => Check {
+                    id: "ytdlp",
+                    ok: true,
+                    ms: None,
+                    detail: if managed { format!("{v} (managed)") } else { format!("{v} (system)") },
+                },
                 None => Check { id: "ytdlp", ok: false, ms: None, detail: "doesn't run".into() },
             },
         }
+    };
+    let (js_status, pot_status) = yt_tools::companion_tools_status(data);
+    let js_runtime = Check {
+        id: "jsRuntime",
+        ok: js_status.ready,
+        ms: None,
+        detail: if js_status.ready {
+            let kind = js_status.kind.as_deref().unwrap_or("js");
+            let scope = if js_status.managed { "managed" } else { "system" };
+            match js_status.version.as_deref() {
+                Some(v) => format!("{kind} {v} ({scope})"),
+                None => format!("{kind} ({scope})"),
+            }
+        } else {
+            "auto-install on demand".into()
+        },
+    };
+    let pot_provider = Check {
+        id: "potProvider",
+        ok: true,
+        ms: None,
+        detail: if pot_status.ready {
+            pot_status.version.unwrap_or_else(|| "installed".into())
+        } else {
+            "auto-install on demand".into()
+        },
     };
     let (youtube, video, source, ytdlp) = tokio::join!(
         reach("youtube", "https://www.youtube.com/generate_204"),
@@ -65,7 +97,7 @@ pub async fn run(data: &Path) -> Vec<Check> {
         reach("ytdlpSource", asr::YTDLP_MIRROR),
         ytdlp,
     );
-    vec![proxy, youtube, video, source, ytdlp]
+    vec![proxy, youtube, video, source, ytdlp, js_runtime, pot_provider]
 }
 
 #[cfg(test)]

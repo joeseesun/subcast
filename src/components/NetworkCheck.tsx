@@ -29,6 +29,8 @@ const LABELS: Record<string, string> = {
   video: tk("SubCast → YouTube 视频服务器"),
   ytdlpSource: tk("SubCast → 播放组件下载源"),
   ytdlp: tk("播放组件 yt-dlp"),
+  jsRuntime: tk("JS 运行时"),
+  potProvider: tk("YouTube 验证组件"),
   viewYoutube: tk("播放器 → YouTube"),
   viewVideo: tk("播放器 → YouTube 视频服务器"),
 };
@@ -49,9 +51,25 @@ export function NetworkCheck() {
       viewReach("https://redirector.googlevideo.com/generate_204"),
     ]);
     const proxyText = (d: string) => d === "none" ? t("无（直接连接）") : d.replace(/^SubCast: /, `${t("SubCast 里设置的")} `).replace(/^system: /, `${t("系统代理")} `);
-    const ytdlpText = (d: string) => d === "not installed" ? t("还没下载（第一次用时会自动下载）") : d === "doesn't run" ? t("无法运行") : d;
+    const ytdlpText = (d: string) =>
+      d === "not installed" ? t("还没下载（第一次用时会自动下载）")
+      : d === "doesn't run" ? t("无法运行")
+      : d.replace(/ \(managed\)$/, ` (${t("内置管理")})`).replace(/ \(system\)$/, ` (${t("系统")})`);
+    const toolText = (d: string) =>
+      d === "auto-install on demand" ? t("按需自动安装")
+      : d === "installed" ? t("已安装")
+      : d.replace(/ \(managed\)$/, ` (${t("内置管理")})`).replace(/ \(system\)$/, ` (${t("系统")})`);
     setRows([
-      ...report.checks.map((c) => ({ id: c.id, label: t(LABELS[c.id] ?? c.id), ok: c.ok, ms: c.ms, detail: c.id === "proxy" ? proxyText(c.detail) : c.id === "ytdlp" ? ytdlpText(c.detail) : tr(c.detail) })),
+      ...report.checks.map((c) => ({
+        id: c.id,
+        label: t(LABELS[c.id] ?? c.id),
+        ok: c.ok,
+        ms: c.ms,
+        detail: c.id === "proxy" ? proxyText(c.detail)
+          : c.id === "ytdlp" ? ytdlpText(c.detail)
+          : (c.id === "jsRuntime" || c.id === "potProvider") ? toolText(c.detail)
+          : tr(c.detail),
+      })),
       { id: "viewYoutube", label: t(LABELS.viewYoutube), ...vy },
       { id: "viewVideo", label: t(LABELS.viewVideo), ...vv },
     ]);

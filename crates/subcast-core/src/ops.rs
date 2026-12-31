@@ -178,9 +178,13 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
             if let Some(msg) = info.playability_error.as_deref().filter(|m| youtube::is_non_retryable_video_error(m)) {
                 return Err(anyhow!("{msg}"));
             }
-            if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
-                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
-                match asr::youtube_video_info(&ytdlp, video_id).await {
+            if asr::find_ytdlp(&ctx.data).is_some() {
+                match asr::with_ytdlp(&ctx.data, |ytdlp| {
+                    let v = video_id.to_string();
+                    async move { asr::youtube_video_info(&ytdlp, &v).await }
+                })
+                .await
+                {
                     Ok(yt_info) if !yt_info.tracks.is_empty() || (info.channel_id.is_none() && yt_info.channel_id.is_some()) => {
                         return Ok(yt_info);
                     }
@@ -196,9 +200,13 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
             if youtube::is_non_retryable_video_error(&err.to_string()) {
                 return Err(err);
             }
-            if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
-                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
-                if let Ok(yt_info) = asr::youtube_video_info(&ytdlp, video_id).await {
+            if asr::find_ytdlp(&ctx.data).is_some() {
+                if let Ok(yt_info) = asr::with_ytdlp(&ctx.data, |ytdlp| {
+                    let v = video_id.to_string();
+                    async move { asr::youtube_video_info(&ytdlp, &v).await }
+                })
+                .await
+                {
                     return Ok(yt_info);
                 }
             }
@@ -1222,14 +1230,40 @@ pub async fn youtube_stream(
     };
     emit("resolve", 0.0);
 
-    // Fast InnerTube HLS path (~0.5s) before paying yt-dlp cold-start latency.
+    if fresh {
+        asr::streams::forget(&format!("{video_id}|{hls}"));
+    }
+
+    // Fast InnerTube HLS or progressive MP4 path (~0.5s) before paying yt-dlp cold-start latency.
     let mut fast_headers: Vec<(String, String)> = Vec::new();
     let mut fast_duration: Option<f64> = None;
-    let raw_url = if hls && !fresh {
-        if let Some(cached) = asr::streams::get(&format!("{video_id}|true")) {
-            cached
+    let raw_url = if hls {
+        if !fresh {
+            if let Some(cached) = asr::streams::get(&format!("{video_id}|true")) {
+                cached
+            } else if let Some((u, dur, hdrs)) = youtube::hls_stream(video_id).await {
+                asr::streams::put(&format!("{video_id}|true"), &u);
+                if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
+                fast_headers = hdrs;
+                fast_duration = dur;
+                u
+            } else if let Some((u, dur, hdrs)) = youtube::progressive_mp4(video_id).await {
+                asr::streams::put(&format!("{video_id}|false"), &u);
+                if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
+                fast_headers = hdrs;
+                fast_duration = dur;
+                u
+            } else {
+                String::new()
+            }
         } else if let Some((u, dur, hdrs)) = youtube::hls_stream(video_id).await {
             asr::streams::put(&format!("{video_id}|true"), &u);
+            if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
+            fast_headers = hdrs;
+            fast_duration = dur;
+            u
+        } else if let Some((u, dur, hdrs)) = youtube::progressive_mp4(video_id).await {
+            asr::streams::put(&format!("{video_id}|false"), &u);
             if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
             fast_headers = hdrs;
             fast_duration = dur;
@@ -1237,6 +1271,24 @@ pub async fn youtube_stream(
         } else {
             String::new()
         }
+    } else if !fresh {
+        if let Some(cached) = asr::streams::get(&format!("{video_id}|false")) {
+            cached
+        } else if let Some((u, dur, hdrs)) = youtube::progressive_mp4(video_id).await {
+            asr::streams::put(&format!("{video_id}|false"), &u);
+            if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
+            fast_headers = hdrs;
+            fast_duration = dur;
+            u
+        } else {
+            String::new()
+        }
+    } else if let Some((u, dur, hdrs)) = youtube::progressive_mp4(video_id).await {
+        asr::streams::put(&format!("{video_id}|false"), &u);
+        if let Some(d) = dur { let _ = db::fill_video_duration(&ctx.db.lock(), video_id, d); }
+        fast_headers = hdrs;
+        fast_duration = dur;
+        u
     } else {
         String::new()
     };

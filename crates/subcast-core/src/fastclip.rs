@@ -158,7 +158,10 @@ async fn resolve(data: &Path, ytdlp: Option<&Path>, video_id: &str, max_h: u32, 
     Ok(pair)
 }
 
+const CHUNK_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
 async fn range(url: &str, headers: &[(String, String)], a: u64, b: u64, cancel: &AtomicBool) -> Result<Vec<u8>> {
+    let expected = (b - a + 1) as usize;
     let mut last = None;
     for attempt in 0..4u64 {
         if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
@@ -169,16 +172,50 @@ async fn range(url: &str, headers: &[(String, String)], a: u64, b: u64, cancel: 
         for (k, v) in headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("Origin") || k.eq_ignore_ascii_case("Referer") || k.eq_ignore_ascii_case("User-Agent")) {
             req = req.header(k.as_str(), v.as_str());
         }
-        match req.send().await {
-            Ok(r) if r.status().is_success() => match r.bytes().await {
-                Ok(bytes) if bytes.len() as u64 == b - a + 1 => return Ok(bytes.to_vec()),
-                Ok(bytes) => last = Some(anyhow!("片段不完整（{} / {}）", bytes.len(), b - a + 1)),
-                Err(e) => last = Some(anyhow!(net::describe(e))),
-            },
-            Ok(r) if r.status().as_u16() == 403 => bail!("视频地址已失效"),
-            Ok(r) => last = Some(anyhow!("请求失败（{}）", r.status().as_u16())),
-            Err(e) => last = Some(net::describe(e)),
+        let resp = match tokio::time::timeout(CHUNK_STALL_TIMEOUT, req.send()).await {
+            Ok(Ok(r)) if r.status().is_success() => r,
+            Ok(Ok(r)) if r.status().as_u16() == 403 => bail!("视频地址已失效"),
+            Ok(Ok(r)) => {
+                last = Some(anyhow!("请求失败（{}）", r.status().as_u16()));
+                continue;
+            }
+            Ok(Err(e)) => {
+                last = Some(net::describe(e));
+                continue;
+            }
+            Err(_) => {
+                last = Some(anyhow!("下载连接超时"));
+                continue;
+            }
+        };
+        let mut buf = Vec::with_capacity(expected);
+        let mut st = resp.bytes_stream();
+        let mut stalled = false;
+        loop {
+            if cancel.load(Ordering::Relaxed) { bail!("已取消"); }
+            match tokio::time::timeout(CHUNK_STALL_TIMEOUT, st.next()).await {
+                Ok(Some(Ok(chunk))) => {
+                    buf.extend_from_slice(&chunk);
+                    if buf.len() >= expected { break; }
+                }
+                Ok(Some(Err(e))) => {
+                    last = Some(anyhow!(net::describe(e)));
+                    stalled = true;
+                    break;
+                }
+                Ok(None) => break,
+                Err(_) => {
+                    last = Some(anyhow!("下载停滞超时"));
+                    stalled = true;
+                    break;
+                }
+            }
         }
+        if stalled { continue; }
+        if buf.len() == expected {
+            return Ok(buf);
+        }
+        last = Some(anyhow!("片段不完整（{} / {}）", buf.len(), expected));
     }
     Err(last.unwrap_or_else(|| anyhow!("下载失败")))
 }
