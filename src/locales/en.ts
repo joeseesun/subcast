@@ -3102,6 +3102,9 @@ const dict: Record<string, string> = {
   "验证登录": "verify sign-in",
   "下载连接超时": "Download connection timed out",
   "下载停滞超时": "Download stalled and timed out",
+  "悬浮视频小窗支持自由拖动（双击复位、自动贴边并记住位置）与一键收起为紧凑播放条，避免遮挡设置页等界面。": "The floating video window can now be dragged freely (double-click to reset, clamped to viewport and remembered) or collapsed into a compact playback bar so it never blocks Settings or other screens.",
+  "对齐 Sip 硬化 YouTube 音频与字幕提取链路：支持识别中文风控提示并优先带登录态重试，新增 HLS 分片可用性校验、网页内嵌字幕兜底与 20 秒分块停滞超时回退。": "Hardened YouTube audio and subtitle extraction (aligned with Sip): recognizes Chinese bot-check messages with cookie-first retry, adds HLS segment validation, watch-HTML caption fallback, and a 20s stalled-chunk fallback.",
+  "设置页新增「YouTube 提取组件」管理卡片，支持查看 yt-dlp、JS 运行时与验证组件版本，并提供一键检查更新与修复重装。": "Added a YouTube extraction components card in Settings showing yt-dlp, JS runtime, and verification helper versions with one-click Check Update and Repair & Reinstall actions.",
 };
 
 export default dict;

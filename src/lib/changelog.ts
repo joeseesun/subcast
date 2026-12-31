@@ -19,6 +19,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.3.31",
+    date: "2026-12-31",
+    items: [
+      { kind: "improve", text: tk("悬浮视频小窗支持自由拖动（双击复位、自动贴边并记住位置）与一键收起为紧凑播放条，避免遮挡设置页等界面。") },
+      { kind: "fix", text: tk("对齐 Sip 硬化 YouTube 音频与字幕提取链路：支持识别中文风控提示并优先带登录态重试，新增 HLS 分片可用性校验、网页内嵌字幕兜底与 20 秒分块停滞超时回退。") },
+      { kind: "new", text: tk("设置页新增「YouTube 提取组件」管理卡片，支持查看 yt-dlp、JS 运行时与验证组件版本，并提供一键检查更新与修复重装。") },
+    ],
+  },
+  {
     version: "0.3.30",
     date: "2026-12-30",
     items: [
