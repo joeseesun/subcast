@@ -177,6 +177,13 @@ fn opencode_session() -> &'static str {
 
 fn needs_opencode_session(base_url: &str) -> bool { base_url.contains("opencode.ai") }
 
+fn is_perplexity_api(base_url: &str) -> bool {
+    reqwest::Url::parse(base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case("api.perplexity.ai")))
+        .unwrap_or(false)
+}
+
 fn openai_url(base: &str) -> String {
     let b = base.trim().trim_end_matches('/');
     if b.ends_with("/chat/completions") { b.to_string() } else { format!("{b}/chat/completions") }
@@ -433,6 +440,9 @@ pub async fn chat_with_thinking(
                 let mut r = net::client().post(openai_url(&p.base_url)).json(&body);
                 if needs_opencode_session(&p.base_url) {
                     r = r.header("x-opencode-session", opencode_session());
+                }
+                if is_perplexity_api(&p.base_url) {
+                    r = r.header("X-Pplx-Integration", "subcast");
                 }
                 if let Some(k) = key.as_ref().filter(|k| !k.is_empty()) {
                     r = r.bearer_auth(k);
