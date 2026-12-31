@@ -23,6 +23,7 @@ import { scheduleAutoSync } from "../lib/sync";
 import { useClipTools } from "../lib/clipTools";
 import { AgentConnectSettings } from "./AgentConnect";
 import { NetworkCheck } from "./NetworkCheck";
+import { MediaToolchainCard } from "./MediaToolchainCard";
 import { bytes, clearAudioCache, clearDownloads, clearVideoCache, useOffline } from "../lib/offline";
 import { HomeShowCard } from "./YtPromo";
 import { YouTubeAccount } from "./YouTubeAccount";
@@ -467,6 +468,7 @@ export function SettingsView() {
                   <div className="ls-row sg-block-row"><NetworkCheck /></div>
                 </div>
               </section>
+              <MediaToolchainCard />
               <section className="setup-block">
                 <p className="setup-title">{t("YouTube 账号与验证")}</p>
                 <div className="ls-group">

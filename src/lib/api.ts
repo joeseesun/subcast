@@ -57,6 +57,52 @@ export interface Show {
 }
 
 /** One line of the network diagnosis (src-tauri network_check). */
+export interface YtdlpToolStatus {
+  installed: boolean;
+  managed: boolean;
+  path: string | null;
+  version: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  staleDays: number | null;
+  mirrorUrl: string;
+  lastCheckedAtMs: number | null;
+  lastUpdatedAtMs: number | null;
+  lastResult: string;
+  lastError: string | null;
+  consecutiveFailures: number;
+  source: string | null;
+  updating: boolean;
+}
+export interface JsRuntimeStatus {
+  ready: boolean;
+  kind: string | null;
+  managed: boolean;
+  path: string | null;
+  version: string | null;
+  pinnedVersion: string;
+}
+export interface PotProviderStatus {
+  ready: boolean;
+  path: string | null;
+  version: string | null;
+  pinnedVersion: string;
+}
+export interface MediaToolchainStatus {
+  ytdlp: YtdlpToolStatus;
+  jsRuntime: JsRuntimeStatus;
+  potProvider: PotProviderStatus;
+}
+export interface MediaToolchainUpdateReport {
+  action: string;
+  changed: boolean;
+  previousVersion: string | null;
+  currentVersion: string | null;
+  source: string | null;
+  companionUpdated: boolean;
+  message: string;
+  status: MediaToolchainStatus;
+}
 export interface NetCheck { id: string; ok: boolean; ms?: number | null; detail: string }
 
 export interface Episode {
@@ -256,6 +302,8 @@ export const api = {
   uiCheck: () => invoke<string>("ui_check"),
   refreshConfig: () => invoke<void>("refresh_config"),
   prepareYoutube: () => invoke<void>("prepare_youtube"),
+  mediaToolchainStatus: () => invoke<MediaToolchainStatus>("media_toolchain_status"),
+  updateMediaToolchain: (repair = false) => invoke<MediaToolchainUpdateReport>("update_media_toolchain", { repair }),
   /** Opens a SubCast window to sign in to YouTube; `youtube-signed-in` fires when it is done. */
   youtubeSignIn: () => invoke<void>("youtube_sign_in"),
   youtubeSignedIn: () => invoke<boolean>("youtube_signed_in"),

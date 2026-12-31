@@ -1,21 +1,31 @@
 /**
- * [INPUT]: depends on crate::asr::download for resilient file fetching and crate::agents::child_path for runtime lookup
- * [OUTPUT]: provides QuickJS-ng (`ensure_js_runtime`, `find_js_runtime`, `find_qjs`) and Rust BgUtil PO Token provider (`ensure_pot_provider`, `pot_provider_ready`, `plugin_dir_if_ready`)
- * [POS]: YouTube extraction toolchain manager in subcast-core. Consumed by asr.rs so yt-dlp always has a working JS runtime and PO-token generator across macOS, Windows, and Linux.
+ * [INPUT]: depends on crate::asr::download, crate::net, and crate::agents::child_path for runtime lookup and remote release checks
+ * [OUTPUT]: provides version-tracked QuickJS-ng (`ensure_js_runtime`, `find_js_runtime`, `find_qjs`), Rust BgUtil PO Token provider (`ensure_pot_provider`, `pot_provider_ready`, `plugin_dir_if_ready`), rollback-safe `swap_binary_safely`, `newer_semver`, `upgrade_companion_tools`, and zero-network `companion_tools_status`
+ * [POS]: YouTube extraction toolchain manager in subcast-core. Consumed by asr.rs so yt-dlp always has up-to-date JS runtime and PO-token generator across macOS, Windows, and Linux.
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use anyhow::{anyhow, Context, Result};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const QJS_VERSION: &str = "v0.18.0";
+pub const QJS_VERSION_FILE: &str = "qjs.version";
 pub const QJS_MIRROR: &str = "https://subcast.qiaomu.ai/tools/qjs";
 pub const QJS_GITHUB: &str = "https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0";
 
 pub const BGUTIL_VERSION: &str = "v0.8.1";
+pub const BGUTIL_VERSION_FILE: &str = "bgutil-pot.version";
 pub const BGUTIL_MIRROR: &str = "https://subcast.qiaomu.ai/tools/bgutil-pot";
+pub const BGUTIL_GITHUB_BASE: &str =
+    "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download";
 pub const BGUTIL_GITHUB: &str =
     "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download/v0.8.1";
+const BGUTIL_LATEST_API: &str =
+    "https://api.github.com/repos/jim60105/bgutil-ytdlp-pot-provider-rs/releases/latest";
 pub const BGUTIL_PLUGIN_ZIP: &str = "bgutil-ytdlp-pot-provider-rs.zip";
 
 static QJS_LOCK: once_cell::sync::Lazy<tokio::sync::Mutex<()>> =
@@ -24,6 +34,134 @@ static POT_LOCK: once_cell::sync::Lazy<tokio::sync::Mutex<()>> =
     once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
 static VERIFIED_JS_RUNTIME: once_cell::sync::Lazy<parking_lot::Mutex<Option<PathBuf>>> =
     once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(None));
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct JsRuntimeStatus {
+    pub ready: bool,
+    pub kind: Option<String>,
+    pub managed: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub pinned_version: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PotProviderStatus {
+    pub ready: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub pinned_version: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionUpgradeSummary {
+    pub qjs_updated: bool,
+    pub pot_updated: bool,
+    pub qjs_version: Option<String>,
+    pub pot_version: Option<String>,
+}
+
+/// Parses semver-like tags (`v0.18.0`, `0.8.1-rc1`, `1.2`) and returns true iff `a > b`.
+pub fn newer_semver(a: &str, b: &str) -> bool {
+    let parse = |s: &str| -> Option<Vec<u64>> {
+        let core = s
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .split(['-', '+'])
+            .next()?
+            .trim();
+        if core.is_empty() {
+            return None;
+        }
+        core.split('.')
+            .map(|part| part.parse::<u64>().ok())
+            .collect::<Option<Vec<_>>>()
+    };
+    let (Some(mut x), Some(mut y)) = (parse(a), parse(b)) else {
+        return false;
+    };
+    let len = x.len().max(y.len());
+    x.resize(len, 0);
+    y.resize(len, 0);
+    x > y
+}
+
+pub fn read_version_marker(data: &Path, file: &str) -> Option<String> {
+    let p = data.join("bin").join(file);
+    std::fs::read_to_string(p)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+pub fn write_version_marker(data: &Path, file: &str, ver: &str) -> Result<()> {
+    let bin_dir = data.join("bin");
+    std::fs::create_dir_all(&bin_dir)?;
+    let dest = bin_dir.join(file);
+    let tmp = bin_dir.join(format!("{file}.tmp"));
+    std::fs::write(&tmp, ver.trim())?;
+    std::fs::rename(&tmp, &dest)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn cleanup_stale_old_files(dest: &Path) {
+    let Some(dir) = dest.parent() else { return };
+    let Some(base) = dest.file_name().and_then(|n| n.to_str()) else { return };
+    let prefix = format!("{base}.old.");
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Replaces `dest` with `staged` safely across Unix and Windows (with rollback if a running Windows `.exe` cannot be replaced).
+pub async fn swap_binary_safely(staged: &Path, dest: &Path) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    #[cfg(unix)]
+    {
+        set_executable(staged).await;
+        tokio::fs::rename(staged, dest).await?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        cleanup_stale_old_files(dest);
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let file_name = dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("bin.exe");
+        let backup = dest.with_file_name(format!("{file_name}.old.{ts}"));
+        let moved_old = if dest.exists() {
+            tokio::fs::rename(dest, &backup).await?;
+            true
+        } else {
+            false
+        };
+        if let Err(err) = tokio::fs::rename(staged, dest).await {
+            if moved_old {
+                let _ = tokio::fs::rename(&backup, dest).await;
+            }
+            return Err(err.into());
+        }
+        if moved_old {
+            let _ = tokio::fs::remove_file(&backup).await;
+        }
+        Ok(())
+    }
+}
 
 fn exe(name: &str) -> String {
     if cfg!(windows) {
@@ -241,35 +379,48 @@ async fn download_from_mirrors(
     Err(last_err)
 }
 
-/// Ensures at least one usable JS runtime is available for yt-dlp's YouTube EJS challenge solver.
-/// Returns `Ok(Some(qjs_path))` when QuickJS-ng was downloaded into `<data>/bin`, or `Ok(None)`
-/// when a supported runtime (`deno >= 2`, `node >= 20`, `bun >= 1`, or `qjs`) was already present.
-pub async fn ensure_js_runtime(data: &Path) -> Result<Option<PathBuf>> {
-    crate::asr::remember_data_dir(data);
-    if has_usable_js_runtime(data).await {
-        return Ok(None);
-    }
-    let _guard = QJS_LOCK.lock().await;
-    if has_usable_js_runtime(data).await {
-        return Ok(None);
-    }
+async fn install_qjs_version(data: &Path, version_tag: &str, sources: &[&str]) -> Result<PathBuf> {
     let asset = qjs_asset().ok_or_else(|| anyhow!("当前系统架构暂不支持自动安装 QuickJS"))?;
     let bin_dir = data.join("bin");
     tokio::fs::create_dir_all(&bin_dir).await?;
     let dest = bin_dir.join(exe("qjs"));
     let tmp = bin_dir.join(format!("qjs.{}.download", uuid::Uuid::new_v4().simple()));
     let cancel = AtomicBool::new(false);
-    download_from_mirrors(&[QJS_MIRROR, QJS_GITHUB], asset, &tmp, &cancel, |_, _| {}).await?;
+    download_from_mirrors(sources, asset, &tmp, &cancel, |_, _| {}).await?;
     set_executable(&tmp).await;
     if !smoke_test_binary(&tmp, &["-e", "1+1"]).await {
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(anyhow!("QuickJS 运行校验失败"));
     }
-    if let Err(e) = crate::asr::replace_executable(&tmp, &dest).await {
+    if let Err(e) = swap_binary_safely(&tmp, &dest).await {
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(e);
     }
+    let _ = write_version_marker(data, QJS_VERSION_FILE, version_tag);
     *VERIFIED_JS_RUNTIME.lock() = Some(dest.clone());
+    Ok(dest)
+}
+
+/// Ensures at least one usable JS runtime is available for yt-dlp's YouTube EJS challenge solver.
+/// Returns `Ok(Some(qjs_path))` when QuickJS-ng was downloaded into `<data>/bin`, or `Ok(None)`
+/// when a supported runtime (`deno >= 2`, `node >= 20`, `bun >= 1`, or `qjs`) was already present.
+pub async fn ensure_js_runtime(data: &Path) -> Result<Option<PathBuf>> {
+    crate::asr::remember_data_dir(data);
+    let managed_qjs = data.join("bin").join(exe("qjs"));
+    let qjs_current = |d: &Path| {
+        managed_qjs.is_file()
+            && read_version_marker(d, QJS_VERSION_FILE)
+                .as_deref()
+                .is_some_and(|v| v == QJS_VERSION || newer_semver(v, QJS_VERSION))
+    };
+    if qjs_current(data) || (!managed_qjs.is_file() && has_usable_js_runtime(data).await) {
+        return Ok(None);
+    }
+    let _guard = QJS_LOCK.lock().await;
+    if qjs_current(data) || (!managed_qjs.is_file() && has_usable_js_runtime(data).await) {
+        return Ok(None);
+    }
+    let dest = install_qjs_version(data, QJS_VERSION, &[QJS_MIRROR, QJS_GITHUB]).await?;
     Ok(Some(dest))
 }
 
@@ -344,70 +495,231 @@ fn extract_bgutil_cli_plugin(zip_path: &Path, plugin_root: &Path) -> Result<()> 
     Ok(())
 }
 
-/// Installs the Rust BgUtil PO Token provider (`bgutil-pot`) and yt-dlp CLI plugin into `<data>/bin`.
-pub async fn ensure_pot_provider(
+async fn install_pot_provider_version(
     data: &Path,
+    version_tag: &str,
+    sources: &[&str],
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf> {
-    crate::asr::remember_data_dir(data);
-    if pot_provider_ready(data) {
-        let _ = tokio::fs::create_dir_all(bgutil_cache_dir(data)).await;
-        return Ok(bgutil_plugin_dir(data));
-    }
-    let _guard = POT_LOCK.lock().await;
-    if pot_provider_ready(data) {
-        let _ = tokio::fs::create_dir_all(bgutil_cache_dir(data)).await;
-        return Ok(bgutil_plugin_dir(data));
-    }
-
-    let asset = bgutil_asset().ok_or_else(|| anyhow!("当前系统架构暂不支持自动安装 YouTube 验证组件"))?;
+    let asset =
+        bgutil_asset().ok_or_else(|| anyhow!("当前系统架构暂不支持自动安装 YouTube 验证组件"))?;
     let bin_dir = data.join("bin");
     tokio::fs::create_dir_all(&bin_dir).await?;
 
     let plugin_root = bgutil_plugin_dir(data);
-    if !bgutil_cli_plugin_file(data).is_file() {
-        let zip_tmp = bin_dir.join(format!("bgutil-plugin.{}.zip.download", uuid::Uuid::new_v4().simple()));
-        download_from_mirrors(
-            &[BGUTIL_MIRROR, BGUTIL_GITHUB],
-            BGUTIL_PLUGIN_ZIP,
-            &zip_tmp,
-            cancel,
-            |_, _| {},
-        )
-        .await?;
-        let zip_c = zip_tmp.clone();
-        let root_c = plugin_root.clone();
-        let res = tokio::task::spawn_blocking(move || extract_bgutil_cli_plugin(&zip_c, &root_c))
-            .await?;
-        let _ = tokio::fs::remove_file(&zip_tmp).await;
-        res?;
-    }
+    let zip_tmp = bin_dir.join(format!("bgutil-plugin.{}.zip.download", uuid::Uuid::new_v4().simple()));
+    download_from_mirrors(sources, BGUTIL_PLUGIN_ZIP, &zip_tmp, cancel, |_, _| {}).await?;
+    let zip_c = zip_tmp.clone();
+    let root_c = plugin_root.clone();
+    let res =
+        tokio::task::spawn_blocking(move || extract_bgutil_cli_plugin(&zip_c, &root_c)).await?;
+    let _ = tokio::fs::remove_file(&zip_tmp).await;
+    res?;
 
     let bin_dest = bgutil_bin_path(data);
-    if !bin_dest.is_file() {
-        let bin_tmp = bin_dir.join(format!("bgutil-pot.{}.download", uuid::Uuid::new_v4().simple()));
-        download_from_mirrors(
-            &[BGUTIL_MIRROR, BGUTIL_GITHUB],
-            asset,
-            &bin_tmp,
-            cancel,
-            |got, total| on_progress(got, total),
-        )
-        .await?;
-        set_executable(&bin_tmp).await;
-        if !smoke_test_binary(&bin_tmp, &["--version"]).await {
-            let _ = tokio::fs::remove_file(&bin_tmp).await;
-            return Err(anyhow!("YouTube 验证组件运行校验失败"));
-        }
-        if let Err(e) = crate::asr::replace_executable(&bin_tmp, &bin_dest).await {
-            let _ = tokio::fs::remove_file(&bin_tmp).await;
-            return Err(e);
-        }
+    let bin_tmp = bin_dir.join(format!("bgutil-pot.{}.download", uuid::Uuid::new_v4().simple()));
+    download_from_mirrors(sources, asset, &bin_tmp, cancel, |got, total| {
+        on_progress(got, total)
+    })
+    .await?;
+    set_executable(&bin_tmp).await;
+    if !smoke_test_binary(&bin_tmp, &["--version"]).await {
+        let _ = tokio::fs::remove_file(&bin_tmp).await;
+        return Err(anyhow!("YouTube 验证组件运行校验失败"));
     }
-
+    if let Err(e) = swap_binary_safely(&bin_tmp, &bin_dest).await {
+        let _ = tokio::fs::remove_file(&bin_tmp).await;
+        return Err(e);
+    }
+    let _ = write_version_marker(data, BGUTIL_VERSION_FILE, version_tag);
     tokio::fs::create_dir_all(bgutil_cache_dir(data)).await?;
     Ok(plugin_root)
+}
+
+/// Installs or upgrades the Rust BgUtil PO Token provider (`bgutil-pot`) and yt-dlp CLI plugin
+/// into `<data>/bin` when missing or older than `BGUTIL_VERSION`.
+pub async fn ensure_pot_provider(
+    data: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf> {
+    crate::asr::remember_data_dir(data);
+    let is_current = |d: &Path| {
+        pot_provider_ready(d)
+            && read_version_marker(d, BGUTIL_VERSION_FILE)
+                .as_deref()
+                .is_some_and(|v| v == BGUTIL_VERSION || newer_semver(v, BGUTIL_VERSION))
+    };
+    if is_current(data) {
+        let _ = tokio::fs::create_dir_all(bgutil_cache_dir(data)).await;
+        return Ok(bgutil_plugin_dir(data));
+    }
+    let _guard = POT_LOCK.lock().await;
+    if is_current(data) {
+        let _ = tokio::fs::create_dir_all(bgutil_cache_dir(data)).await;
+        return Ok(bgutil_plugin_dir(data));
+    }
+    install_pot_provider_version(
+        data,
+        BGUTIL_VERSION,
+        &[BGUTIL_MIRROR, BGUTIL_GITHUB],
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+async fn latest_bgutil_release() -> Option<(String, Vec<String>)> {
+    let mirror_fut = async {
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            crate::net::get_text(&format!("{BGUTIL_MIRROR}/VERSION")),
+        )
+        .await
+        .ok()?
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    };
+    let github_fut = async {
+        let req = crate::net::client()
+            .get(BGUTIL_LATEST_API)
+            .header("User-Agent", "SubCast")
+            .header("Accept", "application/vnd.github+json")
+            .send();
+        let res = tokio::time::timeout(Duration::from_secs(8), req)
+            .await
+            .ok()?
+            .ok()?;
+        if !res.status().is_success() {
+            return None;
+        }
+        let body = res.json::<serde_json::Value>().await.ok()?;
+        body["tag_name"]
+            .as_str()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    let (mirror, github) = tokio::join!(mirror_fut, github_fut);
+    match (mirror, github) {
+        (Some(m), Some(g)) if newer_semver(&g, &m) => {
+            Some((g.clone(), vec![format!("{BGUTIL_GITHUB_BASE}/{g}")]))
+        }
+        (Some(m), _) => Some((
+            m.clone(),
+            vec![BGUTIL_MIRROR.to_string(), format!("{BGUTIL_GITHUB_BASE}/{m}")],
+        )),
+        (None, Some(g)) => Some((g.clone(), vec![format!("{BGUTIL_GITHUB_BASE}/{g}")])),
+        (None, None) => None,
+    }
+}
+
+/// Upgrades already-installed managed companion tools (`qjs` and `bgutil-pot`).
+/// Never installs `bgutil-pot` for users who have not triggered YouTube PO-token fallback yet.
+pub async fn upgrade_companion_tools(
+    data: &Path,
+    check_remote: bool,
+    repair: bool,
+) -> CompanionUpgradeSummary {
+    let mut summary = CompanionUpgradeSummary::default();
+
+    let managed_qjs = data.join("bin").join(exe("qjs"));
+    if managed_qjs.is_file() {
+        let cur = read_version_marker(data, QJS_VERSION_FILE);
+        let stale = cur
+            .as_deref()
+            .is_none_or(|v| newer_semver(QJS_VERSION, v));
+        if repair || stale {
+            let _guard = QJS_LOCK.lock().await;
+            let still_stale = read_version_marker(data, QJS_VERSION_FILE)
+                .as_deref()
+                .is_none_or(|v| newer_semver(QJS_VERSION, v));
+            if (repair || still_stale)
+                && install_qjs_version(data, QJS_VERSION, &[QJS_MIRROR, QJS_GITHUB])
+                    .await
+                    .is_ok()
+            {
+                summary.qjs_updated = true;
+            }
+        }
+        summary.qjs_version = read_version_marker(data, QJS_VERSION_FILE);
+    }
+
+    if pot_provider_ready(data) {
+        let cur = read_version_marker(data, BGUTIL_VERSION_FILE);
+        let mut target_ver = BGUTIL_VERSION.to_string();
+        let mut target_sources = vec![BGUTIL_MIRROR.to_string(), BGUTIL_GITHUB.to_string()];
+        if check_remote {
+            if let Some((remote_ver, remote_sources)) = latest_bgutil_release().await {
+                if newer_semver(&remote_ver, &target_ver) {
+                    target_ver = remote_ver;
+                    target_sources = remote_sources;
+                }
+            }
+        }
+        let stale = cur
+            .as_deref()
+            .is_none_or(|v| newer_semver(&target_ver, v));
+        if repair || stale {
+            let _guard = POT_LOCK.lock().await;
+            let src_refs: Vec<&str> = target_sources.iter().map(String::as_str).collect();
+            let cancel = AtomicBool::new(false);
+            if install_pot_provider_version(data, &target_ver, &src_refs, &cancel, |_, _| {})
+                .await
+                .is_ok()
+            {
+                summary.pot_updated = true;
+            }
+        }
+        summary.pot_version = read_version_marker(data, BGUTIL_VERSION_FILE);
+    }
+
+    summary
+}
+
+/// Pure local, zero-network status snapshot of companion YouTube extraction tools.
+pub fn companion_tools_status(data: &Path) -> (JsRuntimeStatus, PotProviderStatus) {
+    let managed_qjs = data.join("bin").join(exe("qjs"));
+    let js = if managed_qjs.is_file() {
+        JsRuntimeStatus {
+            ready: true,
+            kind: Some("quickjs".into()),
+            managed: true,
+            path: Some(managed_qjs.to_string_lossy().into_owned()),
+            version: read_version_marker(data, QJS_VERSION_FILE),
+            pinned_version: QJS_VERSION.into(),
+        }
+    } else if let Some((kind, path)) = find_js_runtime(data) {
+        JsRuntimeStatus {
+            ready: true,
+            kind: Some(kind.into()),
+            managed: false,
+            path: Some(path.to_string_lossy().into_owned()),
+            version: None,
+            pinned_version: QJS_VERSION.into(),
+        }
+    } else {
+        JsRuntimeStatus {
+            ready: false,
+            kind: None,
+            managed: false,
+            path: None,
+            version: None,
+            pinned_version: QJS_VERSION.into(),
+        }
+    };
+
+    let pot_ready = pot_provider_ready(data);
+    let pot = PotProviderStatus {
+        ready: pot_ready,
+        path: pot_ready.then(|| bgutil_bin_path(data).to_string_lossy().into_owned()),
+        version: pot_ready
+            .then(|| read_version_marker(data, BGUTIL_VERSION_FILE))
+            .flatten(),
+        pinned_version: BGUTIL_VERSION.into(),
+    };
+    (js, pot)
 }
 
 #[cfg(test)]
@@ -477,5 +789,53 @@ mod tests {
         assert_eq!(parse_semver_major("deno 1.46.0"), Some(1));
         assert_eq!(parse_semver_major("1.2.4\n"), Some(1));
         assert_eq!(parse_semver_major("unknown"), None);
+    }
+
+    #[test]
+    fn semver_comparison_and_companion_status_markers() {
+        assert!(newer_semver("v0.19.0", "v0.18.0"));
+        assert!(newer_semver("0.8.2", "v0.8.1"));
+        assert!(newer_semver("1.0", "0.9.9"));
+        assert!(!newer_semver("v0.8.1", "0.8.1"));
+        assert!(!newer_semver("v0.8.0", "v0.8.1"));
+        assert!(!newer_semver("nightly", "v0.8.1"));
+        assert!(!newer_semver("", "v0.8.1"));
+
+        let tmp = std::env::temp_dir().join(format!("subcast-ytmarkers-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(tmp.join("bin")).unwrap();
+        std::fs::write(tmp.join("bin").join(exe("qjs")), b"qjs-stub").unwrap();
+        write_version_marker(&tmp, QJS_VERSION_FILE, QJS_VERSION).unwrap();
+        std::fs::write(bgutil_bin_path(&tmp), b"pot-stub").unwrap();
+        let cli_file = bgutil_cli_plugin_file(&tmp);
+        std::fs::create_dir_all(cli_file.parent().unwrap()).unwrap();
+        std::fs::write(&cli_file, b"# cli").unwrap();
+        write_version_marker(&tmp, BGUTIL_VERSION_FILE, "v0.8.2").unwrap();
+
+        let (js, pot) = companion_tools_status(&tmp);
+        assert!(js.ready && js.managed);
+        assert_eq!(js.kind.as_deref(), Some("quickjs"));
+        assert_eq!(js.version.as_deref(), Some(QJS_VERSION));
+        assert!(pot.ready);
+        assert_eq!(pot.version.as_deref(), Some("v0.8.2"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn swap_binary_safely_replaces_and_cleans_old() {
+        let tmp = std::env::temp_dir().join(format!("subcast-swap-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dest = tmp.join(exe("tool"));
+        let staged = tmp.join("tool.download");
+        let stale_old = tmp.join(format!("{}.old.1", exe("tool")));
+        std::fs::write(&dest, b"old-binary").unwrap();
+        std::fs::write(&stale_old, b"stale").unwrap();
+        std::fs::write(&staged, b"new-binary").unwrap();
+
+        swap_binary_safely(&staged, &dest).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new-binary");
+        assert!(!staged.exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

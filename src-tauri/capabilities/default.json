@@ -76,6 +76,8 @@
     "allow-ui-check",
     "allow-refresh-config",
     "allow-prepare-youtube",
+    "allow-media-toolchain-status",
+    "allow-update-media-toolchain",
     "allow-youtube-sign-in",
     "allow-youtube-channel-feed",
     "allow-youtube-signed-in",
