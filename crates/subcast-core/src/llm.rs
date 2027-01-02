@@ -286,6 +286,10 @@ fn initial_thinking_ctrl(base_url: &str, model: &str, mode: &str) -> ThinkingCtr
     }
     let b = base_url.to_lowercase();
     let m = model.to_lowercase();
+    // AI API (aiapi.network) takes `reasoning_effort` for every model, whatever the model's own field is.
+    if b.contains("api.aiapi.network") {
+        return ThinkingCtrl::EffortNone;
+    }
     if b.contains("volces.com")
         || b.contains("ark.")
         || b.contains("bigmodel.cn")
@@ -800,6 +804,9 @@ mod think_off_tests {
         assert_eq!(initial_thinking_ctrl("http://127.0.0.1:3425/v1", "hunyuan-4", "off"), ThinkingCtrl::EnableThinkingFalse);
         assert_eq!(initial_thinking_ctrl("https://api.openai.com/v1", "gpt-5", "off"), ThinkingCtrl::EffortNone);
         assert_eq!(initial_thinking_ctrl("https://api.openai.com/v1", "gpt-5", "high"), ThinkingCtrl::None);
+        assert_eq!(initial_thinking_ctrl("https://api.aiapi.network/v1", "glm-5.3-flash", "off"), ThinkingCtrl::EffortNone);
+        assert_eq!(initial_thinking_ctrl("https://api.aiapi.network/v1", "glm-5.3-flash", "auto"), ThinkingCtrl::None);
+        assert_eq!(initial_thinking_ctrl("https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", "off"), ThinkingCtrl::ThinkingDisabled);
         assert!(is_reasoning_exhausted_error("混元: an empty reply (the model answered nothing; try again) — cut at its length, the whole output spent on reasoning (the request's limit was 8000 tokens)"));
         assert!(!is_reasoning_exhausted_error("API Key invalid"));
 

@@ -51,6 +51,7 @@ pub const PROVIDER_PRESETS: &[ProviderPreset] = &[
     ProviderPreset { id: "tokendance", name: "TokenDance", group: "relay", protocol: "openai", base_url: "https://tokendance.space/gateway/v1", model: "deepseek-v4-flash", needs_key: true, models: &["deepseek-v4-flash", "qwen3.8-flash", "kimi-k3"] },
     ProviderPreset { id: "openrouter", name: "OpenRouter", group: "relay", protocol: "openai", base_url: "https://openrouter.ai/api/v1", model: "anthropic/claude-sonnet-5.5", needs_key: true, models: &["anthropic/claude-sonnet-5.5"] },
     ProviderPreset { id: "opencode-go", name: "OpenCode Go", group: "relay", protocol: "openai", base_url: "https://opencode.ai/zen/go/v1", model: "deepseek-v4.1-flash", needs_key: true, models: &["deepseek-v4.1-flash", "glm-5.3-flash", "kimi-k3", "longcat-2.0", "mimo-v2.6-flash"] },
+    ProviderPreset { id: "aiapi-network", name: "AI API (aiapi.network)", group: "relay", protocol: "openai", base_url: "https://api.aiapi.network/v1", model: "glm-5.3-flash", needs_key: true, models: &["glm-5.3-flash", "gpt-6.1-terra", "glm-5.4"] },
     ProviderPreset { id: "anthropic", name: "Claude（Anthropic）", group: "provider", protocol: "anthropic", base_url: "https://api.anthropic.com", model: "claude-opus-5-5", needs_key: true, models: &["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] },
     ProviderPreset { id: "openai", name: "OpenAI", group: "provider", protocol: "openai", base_url: "https://api.openai.com/v1", model: "gpt-5.6-luna", needs_key: true, models: &["gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"] },
     ProviderPreset { id: "google-gemini", name: "Google Gemini", group: "provider", protocol: "openai", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-4-hydrogen", needs_key: true, models: &["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"] },
@@ -521,6 +522,13 @@ mod tests {
         set_path(&mut v, "providers.openai.model", Value::String("gpt-5".into())).unwrap();
         assert_eq!(get_path(&v, "providers.openai.model").unwrap(), &json!("gpt-5"));
         assert_eq!(get_path(&v, "customGuiFlag.nested").unwrap(), &json!(42));
+    }
+
+    #[test]
+    fn aiapi_network_resolves_to_its_own_address() {
+        let r = resolve_id_from_settings(&defaults_json(), "aiapi-network", None).unwrap();
+        assert_eq!(r.provider.base_url, "https://api.aiapi.network/v1");
+        assert_eq!((r.provider.model.as_str(), r.group.as_str(), r.needs_key), ("glm-5.3-flash", "relay", true));
     }
 
     #[test]
